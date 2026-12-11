@@ -33,7 +33,7 @@
         /* ---- 导航 / 视图 ---- */
         '仪表盘': 'Dashboard', '全部文件': 'All Files', '最近使用': 'Recent',
         '收藏': 'Favorites', '回收站': 'Trash', '我的分享': 'My Shares',
-        '发现分享': 'Discover', '后台进程': 'Background Tasks', '插件广场': 'Plugins',
+        '发现分享': 'Discover', '后台进程': 'Background Tasks',
         '设置': 'Settings', '任务': 'Tasks', '我的文件': 'My Files',
         '使用文档': 'Documentation', '退出登录': 'Sign Out', '后端服务': 'Backend',
 

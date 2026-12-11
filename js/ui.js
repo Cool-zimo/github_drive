@@ -443,8 +443,6 @@ class UI {
         // 搜索
         document.getElementById('adv-search-btn')?.addEventListener('click', () => this.showAdvancedSearch());
         document.getElementById('search-input').addEventListener('input', (e) => {
-            // 命令模式下这个输入框归 ExtHost 管，别再触发文件搜索
-            if (window.ExtHost && ExtHost.isCommandMode && ExtHost.isCommandMode()) return;
             // ★ 顶栏常驻后搜索框在任何视图都能输入，
             //   但搜索结果只存在于文件视图 —— 自动切回去，别让人以为坏了。
             if (this.app && this.app._currentView && this.app._currentView !== 'all-files') {
@@ -516,14 +514,7 @@ class UI {
         window.addEventListener('gd:tasks-changed', () => this.updateTaskBadge());
         this.updateTaskBadge();
 
-        // 插件增减时，后台进程里的预览卡要立刻跟着变（不用等 700ms 那轮）
-        window.addEventListener('gd:plugin-changed', () => {
-            if (this.app?._currentView === 'tasks') this._renderPluginStages();
-        });
-
-        // 插件入口在移动端也保留：插件跑的是仓库里的 html 或外部 URL，
-        // 不依赖本地后端，手机能跑（只是不飘小窗，改去「后台进程」里看预览）。
-
+        // 右键菜单
         // 右键菜单
         document.addEventListener('click', () => this.hideContextMenu());
         document.addEventListener('contextmenu', (e) => {
@@ -710,13 +701,6 @@ class UI {
                 if (emptyState) emptyState.classList.add('hidden');
                 if (loadingState) loadingState.classList.add('hidden');
                 this._renderChatView();
-            } else if (view === 'plugins') {
-                // ★ 移动端不加载插件：下载不了后端代码，点了只会白屏
-                if (this.isPluginsBlocked && this.isPluginsBlocked()) {
-                    this.showToast?.('插件在移动端不可用（无法下载插件后端）', 'info');
-                    return;
-                }
-                this.app.showPluginMarket();
             }
         }
     }
@@ -1281,9 +1265,6 @@ class UI {
             { icon: ico('trash'), label: '删除' + suffix, onClick: act('delete'), danger: true, shortcut: 'Del' }
         ];
 
-        // 扩展宿主 v2：扩展声明的右键菜单项追加到末尾
-        var extras = (window.ExtHost && ExtHost.menuItems) ? ExtHost.menuItems('file', file) : [];
-        if (extras.length) items.push({ sep: true }, ...extras);
         return items;
     }
 
@@ -2222,26 +2203,9 @@ class UI {
         //   于是整个后台进程视图挤在左上角，margin:0 auto 也不生效。
         //   加 gd-tasks-host 把它改回块级，居中才真的居中。
         fileList.className = 'file-list gd-tasks-host';
-        // ★ 插件预览区和任务列表分开：
-        //   任务列表每 700ms 刷新一次，预览区不能跟着重建，
-        //   否则预览卡会被销毁再生成，插件窗口每 0.7 秒闪一下。
         fileList.innerHTML = '<div class="tasks-view" id="task-mgr-body">'
-            + '<div id="tm-stages"></div><div id="tm-list"></div></div>';
-        this._renderPluginStages();
+            + '<div id="tm-list"></div></div>';
         this._renderTaskList();
-    }
-
-    /** 插件预览区：内容没变就不重绘（只在插件增减时重建） */
-    _renderPluginStages() {
-        const box = document.getElementById('tm-stages');
-        if (!box) return;
-        if (typeof TaskDock === 'undefined' || !TaskDock.pluginStagesHTML) return;
-        const html = TaskDock.pluginStagesHTML();
-        if (box.getAttribute('data-sig') !== html) {
-            box.innerHTML = html;
-            box.setAttribute('data-sig', html);
-        }
-        try { TaskDock.bindPluginStages(box); } catch (e) { console.warn(e); }
     }
 
     _renderTaskList() {
@@ -2257,7 +2221,6 @@ class UI {
             // 已经不在后台进程视图了就停
             if (this.app?._currentView !== 'tasks') { this._stopTasksRefresh(); return; }
             this._renderTaskList();
-            this._renderPluginStages();
         };
         this._stopTasksRefresh();
         this._taskMgrTimer = setInterval(refresh, 700);
@@ -2268,8 +2231,6 @@ class UI {
         this._taskMgrTimer = null;
         // 离开视图 → 还在跑的任务回到边缘小窗
         try { TaskDock.resumeMini && TaskDock.resumeMini(); } catch (e) {}
-        // 预览区销毁 → 收起的插件窗口先藏起来，等下次进来再贴上去
-        try { TaskDock.stopPluginStages && TaskDock.stopPluginStages(); } catch (e) {}
     }
 
     /** 空状态图标：源头给 SVG，不留 emoji 中间态（Icons 未加载时给空，绝不回 emoji） */
@@ -2652,20 +2613,7 @@ class UI {
         this.showToast?.(`筛选出 ${items.length} 个文件`, 'info');
     }
 
-    /**
-     * 移动端是否禁用插件。
-     *
-     * ★ 改过一次：原来返回 true（移动端一律拦截），理由是"下载不了插件后端"。
-     *   但实际上插件有两种来源：仓库里的 html（blob 直接跑）和外部 URL，
-     *   都不依赖本地后端，移动端能跑。
-     *   现在返回 false —— 移动端照样用插件，只是交互换成手机习惯的那套
-     *   （见 _mountMobilePlugin：不飘小窗，去「后台进程」里看实时预览）。
-     */
-    isPluginsBlocked() {
-        return false;
-    }
-
-    /** 窄屏判定（<=768px）：插件走移动端交互，任务坞小窗也据此隐藏 */
+    /** 窄屏判定（<=768px）    /** 窄屏判定（<=768px）：任务坞小窗据此隐藏 */
     isMobileViewport() {
         try {
             return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
@@ -3380,7 +3328,7 @@ class UI {
         const body = `
             <div style="padding:8px 0">
                 <div style="background:#f0f9ff;padding:12px;border-radius:8px;margin-bottom:16px;font-size:13px;color:#0369a1;line-height:1.5">
-                    <span data-i18n='backend.settingsDesc'>💡 Backend provides network, file ops, command execution for plugins.</span><br>
+                    <span data-i18n='backend.settingsDesc'>💡 Backend provides network and file operations for local tools.</span><br>
                     <a href="https://github.com/Cool-zimo/github-drive-server" target="_blank" style="color:#0369a1;text-decoration:underline">后端服务仓库</a> · 
                     <a href="#" onclick="ui.downloadBackendAuto(true);return false;" style="color:#0369a1;text-decoration:underline"><span data-i18n='backend.fastDownload'>⚡ Fast Download</span></a> · 
                     <a href="#" onclick="ui.downloadBackendAuto(false);return false;" style="color:#0369a1;text-decoration:underline"><span data-i18n='backend.officialSource'>Official</span></a>
@@ -4300,383 +4248,6 @@ class UI {
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
-    }
-
-    // ==================== 插件广场 ====================
-    showPluginLoading() {
-        const container = document.getElementById('file-list');
-        if (!container) return;
-        container.className = 'plugin-market';
-        container.innerHTML = `
-            <div style="text-align:center;padding:60px 20px;color:#6b7280;">
-                <div class="spinner" style="margin:0 auto 16px;"></div>
-                <p><span data-i18n='plugin.loading'>Loading plugin market...</span></p>
-            </div>
-        `;
-    }
-
-    filterPlugins(type) {
-        this._marketFilter = type;
-        document.querySelectorAll('.plugin-filter-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.filter === type);
-        });
-        if (this._marketPlugins) {
-            this.renderPluginMarket(this._marketPlugins, this._marketInstalled);
-        }
-    }
-
-    async switchPluginSource(source) {
-        this._pluginSourceTab = source;
-        this._marketFilter = 'all';
-        if (source === 'community') {
-            // 加载第三方插件
-            const container = document.getElementById('file-list');
-            if (container) {
-                container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#6b7280;"><div style="font-size:32px;margin-bottom:12px;">🔍</div>正在搜索全网插件...</div>';
-            }
-            try {
-                const result = await this.app.searchCommunityPlugins();
-                this._marketPlugins = result.plugins;
-                this._marketInstalled = this.app.getInstalledPlugins();
-                this.renderPluginMarket(result.plugins, this._marketInstalled);
-            } catch (e) {
-                if (container) {
-                    container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#dc2626;">' + I18n.t('plugin.searchFailed') + ': ' + e.message + '</div>';
-                }
-            }
-        } else {
-            // 加载官方插件
-            this.app.showPluginMarket();
-        }
-    }
-
-    installCommunityPlugin(pluginInfo) {
-        // 安全警告
-        const msg = '⚠️ 第三方插件安全警告\n\n' +
-            '插件: ' + pluginInfo.name + '\n' +
-            '作者: ' + pluginInfo.author + '\n' +
-            '仓库: ' + pluginInfo.repoFullName + '\n\n' +
-            '此插件来自第三方开发者，GitHub Drive 无法保证安全性。\n' +
-            '插件可能访问你的文件、Token 和个人信息。\n\n' +
-            I18n.t('plugin.confirmTrust');
-        const confirmed = confirm(msg);
-        if (confirmed) {
-            this.app.installCommunityPlugin(pluginInfo);
-        }
-    }
-
-    /** 扩展能力标签：让 v2 扩展能做什么一眼可见 */
-    renderPluginCaps(p) {
-        if (!(p.api === 2 || p.contributes || p.permissions)) return '';
-        var views = (p.contributes && p.contributes.views) || {};
-        var perms = p.permissions || [];
-        var chips = [];
-        if (views.sidebar) chips.push('▤ 可嵌侧栏');
-        if (perms.indexOf('ui.window') >= 0) chips.push('▢ 多窗口');
-        if (perms.indexOf('net.fetch') >= 0) chips.push('🌐 网络请求');
-        if (perms.indexOf('net.github') >= 0) chips.push('🐙 GitHub API');
-        if ((p.contributes && p.contributes.commands) || perms.indexOf('ui.commandRegister') >= 0) chips.push('⌘ 命令');
-        if (perms.indexOf('files.write') >= 0) chips.push('✎ 写文件');
-        if (!chips.length) chips.push('🧩 v2 扩展');
-        return '<div class="plugin-cap-chips">' + chips.map(function (c) {
-            return '<span>' + c + '</span>';
-        }).join('') + '</div>';
-    }
-
-    renderPluginIcon(icon) {
-        if (!icon) return '🧩';
-        // 图片URL或data URL用img标签
-        if (typeof icon === 'string' && (icon.startsWith('http') || icon.startsWith('data:'))) {
-            return '<img src="' + icon + '" style="width:100%;height:100%;object-fit:cover;border-radius:8px" alt="">';
-        }
-        return icon; // emoji或文本
-    }
-
-    renderPluginMarket(plugins, installed) {
-        const container = document.getElementById('file-list');
-        if (!container) return;
-        container.className = 'plugin-market';
-
-        // 来源 Tab（始终显示，即使列表为空）
-        const sourceTab = this._pluginSourceTab || 'official';
-        const tabsHtml = `
-            <div style="grid-column:1/-1;display:flex;gap:0;margin-bottom:12px;border-bottom:2px solid #e5e7eb;">
-                <button class="plugin-source-btn ${sourceTab==='official'?'active':''}" onclick="ui.switchPluginSource('official')">${I18n.t("plugin.official")}</button>
-                <button class="plugin-source-btn ${sourceTab==='community'?'active':''}" onclick="ui.switchPluginSource('community')">${I18n.t("plugin.community")}</button>
-            </div>`;
-        const filterTabs = sourceTab === 'official' ? `
-            <div style="grid-column:1/-1;display:flex;gap:8px;margin-bottom:12px;">
-                <button class="plugin-filter-btn active" data-filter="all" onclick="ui.filterPlugins('all')"><span data-i18n='plugin.all'>All</span></button>
-                <button class="plugin-filter-btn" data-filter="plugin" onclick="ui.filterPlugins('plugin')"><span data-i18n='plugin.tools'>🧰 Tools</span></button>
-                <button class="plugin-filter-btn" data-filter="game" onclick="ui.filterPlugins('game')"><span data-i18n='plugin.games'>🎮 Games</span></button>
-            </div>` : '';
-
-        if (!plugins || plugins.length === 0) {
-            container.innerHTML = tabsHtml + filterTabs + `
-                <div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:#6b7280;">
-                    <div style="font-size:48px;margin-bottom:16px;">🧩</div>
-                    <p style="font-size:16px;margin-bottom:8px;">${I18n.t("plugin.noPlugins")}</p>
-                    <p style="font-size:13px;">访问插件仓库提交你的插件</p>
-                </div>
-            `;
-            I18n.apply();
-            return;
-        }
-
-        const installedCount = Object.keys(installed || {}).length;
-        this._marketPlugins = plugins;
-        this._marketInstalled = installed;
-        this._marketFilter = 'all';
-
-        // 后端服务状态卡片
-        const backendConfig = this.app.getBackendConfig();
-        const backendUrl = (backendConfig && backendConfig.url) || 'http://localhost:8787';
-        // 默认显示未连接，异步测试成功后更新
-        const backendConnected = false;
-        // 异步测试后端实际连接状态
-        this._testBackendConnection(backendUrl);
-        const backendCard = `
-            <div id="backend-service-card" class="plugin-card" style="border-color:${backendConnected ? '#16a34a' : '#f59e0b'};background:${backendConnected ? '#f0fdf4' : '#fffbeb'};">
-                <div class="plugin-card-header">
-                    <div class="plugin-icon" style="background:${backendConnected ? '#16a34a' : '#f59e0b'};color:#fff;">⚡</div>
-                    <div class="plugin-card-info">
-                        <div class="plugin-card-title"><span data-i18n='backend.cardTitle'>Backend Service</span> ${backendConnected ? '<span style="color:#16a34a;font-size:12px;">● ' + I18n.t('backend.connected') + '</span>' : '<span style="color:#d97706;font-size:12px;">● ' + I18n.t('backend.notConnected') + '</span>'}</div>
-                        <div class="plugin-card-meta"><span data-i18n='backend.cardDesc'>Provides network, file ops, command execution for plugins</span></div>
-                    </div>
-                </div>
-                <div class="plugin-card-desc">${backendConnected ? I18n.t('backend.runningDesc') : I18n.t('backend.notRunningDesc')}</div>
-                <div class="plugin-card-actions">
-                    ${backendConnected
-                        ? `<button class="btn-secondary btn-sm" onclick="ui.showBackendSettings()">⚙️ 配置</button>`
-                        : `<button class="btn-primary btn-sm" onclick="ui.downloadBackendAuto(true)"><span data-i18n='backend.fastDownload'>⚡ Fast Download</span></button>
-                           <button class="btn-secondary btn-sm" onclick="ui.downloadBackendAuto(false)"><span data-i18n='backend.officialSource'>Official</span></button>
-                           <button class="btn-secondary btn-sm" onclick="ui.showBackendSettings()">⚙️ 配置</button>`
-                    }
-                </div>
-            </div>`;
-
-        // 移动端：没有本地后端，隐藏后端服务卡片与依赖后端的插件，其余照常显示
-        const _isMobile = !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
-        const filteredPlugins = (this._marketFilter === 'all' ? plugins : plugins.filter(p => (p.type || 'plugin') === this._marketFilter))
-            .filter(p => !(_isMobile && p.requiresBackend));
-        // 后端已连接时隐藏后端服务卡片
-        const showBackendCard = !this._backendConnected && !_isMobile;
-        const cardsHtml = (showBackendCard ? backendCard : '') + filteredPlugins.map(p => {
-            const isInstalled = !!(installed && installed[p.id]);
-            const installAction = p.community
-                ? `onclick="ui.installCommunityPlugin(${JSON.stringify(p).replace(/"/g, '&quot;')})"`
-                : `onclick="app.installPlugin(${JSON.stringify(p).replace(/"/g, '&quot;')})"`;
-            const actionBtn = isInstalled
-                ? `<button class="btn-primary btn-sm" onclick="app.runPlugin('${this._escJs(p.id)}')">▶️ 运行</button>
-                   <button class="btn-secondary btn-sm" onclick="app.uninstallPlugin('${this._escJs(p.id)}')">🗑️ 卸载</button>`
-                : `<button class="btn-primary btn-sm" ${installAction}><span data-i18n='btn.install'>⬇️ Install</span></button>`;
-            return `
-                <div class="plugin-card">
-                    <div class="plugin-card-header">
-                        <div class="plugin-icon">${this.renderPluginIcon(p.icon)}</div>
-                        <div class="plugin-card-info">
-                            <div class="plugin-card-title">${this.escapeHtml(p.name)}</div>
-                            <div class="plugin-card-meta">@${this.escapeHtml(p.author || 'unknown')} · v${p.version || '1.0.0'}</div>
-                        </div>
-                        ${isInstalled ? '<span class="plugin-badge">' + I18n.t('plugin.installed') + '</span>' : ''}
-                        ${p.type === 'game' ? '<span class="plugin-badge" style="background:#f59e0b;">' + I18n.t('plugin.game') + '</span>' : ''}
-                        ${p.community ? '<span class="plugin-badge" style="background:#8b5cf6;">' + I18n.t('plugin.communityTag') + '</span>' : ''}
-                        ${(p.api === 2 || p.contributes) ? '<span class="plugin-badge" style="background:#8250df;" title="v2 = 扩展 API 世代：独立窗口 / 命令 / 联网 / 存储 / 状态栏">⚡ v2</span>' : ''}
-                    </div>
-                    <div class="plugin-card-desc">${this.escapeHtml(p.description || '')}</div>
-                    ${this.renderPluginCaps(p)}
-                    <div class="plugin-card-actions">${actionBtn}</div>
-                </div>
-            `;
-        }).join('');
-
-        const LEGACY_IDS = ['text-editor', 'image-viewer', 'music-player', 'code-editor',
-            'markdown-preview', 'json-formatter', 'repo-hash-monitor', 'snake', 'xiudao'];
-        const legacyCount = LEGACY_IDS.filter(function (id) { return installed && installed[id]; }).length;
-        const mergeHint = legacyCount ? `<div style="grid-column:1/-1;padding:10px 12px;margin-bottom:8px;
-            border:1px solid #8250df;border-radius:8px;background:rgba(130,80,223,.08);
-            color:var(--text-primary);font-size:12px;line-height:1.6;">
-            🧬 检测到 ${legacyCount} 个旧版插件。它们已合并进新扩展，点对应卡片的「安装」即可完成迁移。
-        </div>` : '';
-
-        container.innerHTML = tabsHtml + filterTabs + mergeHint + `
-            <div style="grid-column:1/-1;padding:8px 4px;color:#6b7280;font-size:13px;">
-                🧩 <span data-i18n='plugin.market'>Plugin Market</span> · ${plugins.length} <span data-i18n='plugin.plugins'>plugins</span> · ${installedCount} <span data-i18n='plugin.installed'>installed</span>
-            </div>
-            ${cardsHtml}
-        `;
-        I18n.apply();
-    }
-
-    /**
-     * 运行插件 —— 统一全屏显示
-     *
-     * 之前只有 type=game 或 fullscreen=true 的插件全屏，其余走
-     * showModal + 70vh 的 iframe。那样有两个问题：
-     *   ① 工具型插件（编辑器、预览器）在小窗口里很憋屈，
-     *      尤其是代码编辑器、Markdown 预览这类需要横向空间的
-     *   ② 两条路径的生命周期管理不一致：
-     *      全屏用 _pluginRunners 字典按 id 存 messageHandler，
-     *      弹窗却用 _pluginMessageHandler 单个变量 ——
-     *      开两个插件时后开的会把前一个的 handler 覆盖掉，
-     *      导致先开的插件再也收不到宿主响应，且关闭时泄漏监听。
-     * 统一走全屏后 ② 自动消失。
-     */
-    /**
-     * 打开插件。
-     *
-     * 以前是全屏覆盖层（.plugin-overlay），一开就把网盘整个挡住，
-     * 想一边跑插件一边翻文件根本不行。现在改成和上传/分享同款的可拖动窗口：
-     * 拖到侧边收成小窗，点开继续，多个插件各占一个窗口，还能全屏。
-     *
-     * ★ iframe 创建后交给 TaskDock，之后**不再移动**——
-     *   移动 iframe 会导致它重新加载，插件里填了一半的东西会全丢。
-     */
-    showPluginRunner(plugin) {
-        // 加随机后缀：同一毫秒内连开两个插件时，
-        // 纯 Date.now() 会生成相同 id，后开的顶掉先开的记录
-        const id = 'plugin-runner-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
-
-        // 注入 I18n 支持，让插件可以使用 window.I18n.t() 做双语
-        const i18nScript = `
-<script>
-window.I18n = {
-    currentLang: '${I18n.current}',
-    t: function(key) {
-        // 插件自己的翻译优先，然后回退到主应用的翻译
-        if (window.__pluginI18n && window.__pluginI18n[this.currentLang] && window.__pluginI18n[this.currentLang][key]) {
-            return window.__pluginI18n[this.currentLang][key];
-        }
-        return key;
-    },
-    setPluginTranslations: function(translations) {
-        window.__pluginI18n = translations;
-    }
-};
-</script>`;
-
-        let src = plugin.externalUrl || null;
-        let blobUrl = null;
-        if (!src) {
-            const htmlWithI18n = plugin.html.replace('<head>', '<head>' + i18nScript).replace('<body>', i18nScript + '<body>');
-            const finalHtml = htmlWithI18n === plugin.html ? i18nScript + plugin.html : htmlWithI18n;
-            const blob = new Blob([finalHtml], { type: 'text/html' });
-            blobUrl = URL.createObjectURL(blob);
-            src = blobUrl;
-        }
-
-        const frame = document.createElement('iframe');
-        frame.className = 'plugin-frame';
-        frame.setAttribute('allow', 'clipboard-read; clipboard-write');
-        frame.src = src;
-
-        // 每个插件层独立持有 handler，互不覆盖
-        const messageHandler = (event) => {
-            if (event.data && event.data.type === 'gd-api') {
-                this.app.handlePluginMessage(event, plugin.id);
-            }
-        };
-        window.addEventListener('message', messageHandler);
-
-        this._pluginRunners = this._pluginRunners || {};
-        this._pluginRunners[id] = { messageHandler, url: blobUrl, pluginId: plugin.id };
-
-        // 交给任务坞托管：窗口由它创建，iframe 只是被挂进去
-        const winId = (typeof TaskDock !== 'undefined' && TaskDock.openPlugin)
-            ? TaskDock.openPlugin({
-                title: plugin.name,
-                icon: plugin.icon || (plugin.type === 'game' ? '🎮' : '🔌'),
-                mount: frame,
-                onClose: () => this.closePluginRunner(id, blobUrl)
-            })
-            : null;
-        this._pluginRunners[id].winId = winId;
-
-        // 任务坞缺失时兜底：退回原来的全屏层，保证插件至少能开
-        if (!winId) this._mountPluginOverlay(id, plugin, src, blobUrl);
-        return id;
-    }
-
-    /**
-     * 挂载全屏插件层（兜底路径，任务坞不可用时才走这里）
-     * @param {string} modalId 唯一 id
-     * @param {Object} plugin 插件信息
-     * @param {string} src iframe 地址
-     * @param {string|null} blobUrl blob 地址（关闭时需 revoke，外部 URL 传 null）
-     */
-    _mountPluginOverlay(modalId, plugin, src, blobUrl) {
-        const isGame = plugin.type === 'game';
-        // 图标优先用插件自带的，其次按类型兜底
-        const icon = plugin.icon || (isGame ? '🎮' : '🔌');
-
-        // 锁定页面滚动：全屏覆盖时背景不该跟着滚。
-        // 只在第一个插件层打开时记录原值，避免多层嵌套时恢复到错误状态。
-        this._pluginRunners = this._pluginRunners || {};
-        if (Object.keys(this._pluginRunners).length <= 1) {
-            this._prevBodyOverflow = document.body.style.overflow;
-            document.body.style.overflow = 'hidden';
-        }
-
-        const overlay = document.createElement('div');
-        overlay.id = modalId;
-        overlay.className = 'plugin-overlay';
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#000;display:flex;flex-direction:column;';
-        overlay.innerHTML = `
-            <div class="plugin-bar">
-                <span class="plugin-bar-title">
-                    <span class="plugin-bar-icon">${this.escapeHtml(icon)}</span>
-                    ${this.escapeHtml(plugin.name)}
-                    <span class="plugin-bar-ver">${this.escapeHtml(plugin.version || '')}</span>
-                </span>
-                <span class="plugin-bar-actions">
-                    <button class="plugin-btn" onclick="ui.closePluginRunner('${this._escJs(modalId)}','${this._escJs(blobUrl || '')}')">✕ 关闭</button>
-                </span>
-            </div>
-            <iframe class="plugin-frame" src="${src}" allow="clipboard-read; clipboard-write"></iframe>
-        `;
-        document.body.appendChild(overlay);
-        this._pluginRunners[modalId].overlay = overlay;
-
-        // ESC 关闭：全屏层最自然的退出方式
-        const keyHandler = (e) => {
-            if (e.key === 'Escape') this.closePluginRunner(modalId, blobUrl || '');
-        };
-        document.addEventListener('keydown', keyHandler);
-        this._pluginRunners[modalId].keyHandler = keyHandler;
-    }
-
-    /**
-     * 关闭插件
-     * @param {string} id 插件运行 id
-     * @param {string} url blob 地址（可空；外部 URL 插件没有）
-     */
-    closePluginRunner(id, url) {
-        const rec = this._pluginRunners && this._pluginRunners[id];
-        if (rec) {
-            window.removeEventListener('message', rec.messageHandler);
-            if (rec.keyHandler) document.removeEventListener('keydown', rec.keyHandler);
-            if (rec.overlay && rec.overlay.parentNode) rec.overlay.parentNode.removeChild(rec.overlay);
-            delete this._pluginRunners[id];
-            url = url || rec.url;
-        }
-        // blob URL 在所有路径下都要回收，否则内存泄漏
-        if (url) URL.revokeObjectURL(url);
-
-        // 兜底层的滚动锁要恢复；窗口模式本来就没锁，这里会被自然跳过
-        const anyOverlay = this._pluginRunners &&
-            Object.values(this._pluginRunners).some(r => r.overlay);
-        if (!anyOverlay && this._prevBodyOverflow !== null && this._prevBodyOverflow !== undefined) {
-            document.body.style.overflow = this._prevBodyOverflow || '';
-            this._prevBodyOverflow = null;
-        }
-
-        // 兼容旧调用：可能还残留着弹窗版的状态
-        if (this._pluginMessageHandler) {
-            window.removeEventListener('message', this._pluginMessageHandler);
-            this._pluginMessageHandler = null;
-        }
-        this._pluginRunnerUrl = null;
-        this.closeModal();
     }
 
     // ==================== 统一上传弹窗 ====================

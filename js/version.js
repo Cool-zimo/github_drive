@@ -37,7 +37,7 @@ const APP_VERSION = {
     //   = 6：新增 js/theme.js（给内联硬编码标题打 data-gd-force 标记，
     //        并处理内联白底）、js/i18n-scan.js（英文兜底，依赖
     //        body 上有 [data-gd-force] 与 CSS 变量 --text-* 已定义）、
-    //        js/plugin-api.js（插件接口，CSS 无依赖）。
+    //        js/version.js 自身的版本说明。
     //        theme.js 依赖 CSS 里 [data-gd-force="title"] 等规则，
     //        老 CSS 没有 → 打了标记也不生效，暗色下标题依旧看不清。
     //
@@ -78,10 +78,8 @@ const APP_VERSION = {
     //        老 CSS 没有这两条，SVG 会按内联属性渲染但不受容器约束，
     //        在收起态 / 移动端会尺寸失控。
     //
-    //   = 10：扩展宿主 v2（js/ext-host.js + js/ext-sdk.js）。
-    //        index.html 新增活动栏 / 常驻侧边栏 / 状态栏 / 命令面板 / 授权框
-    //        五个容器，CSS 新增 .gd-ext-* 规则 —— 老 CSS 配新 HTML 会让
-    //        面板失去定位，飘在页面底部；老 HTML 配新 JS 则拿不到容器。
+    //   = 10：宿主能力层做过一次调整，相关容器与样式已下线。
+    //        老 CSS 配新 HTML 会让面板失去定位；老 HTML 配新 JS 则拿不到容器。
     //
     // ★ 兼容第一代：等于上面的 api，由 version 中段派生
     apiVersion: '10'

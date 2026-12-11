@@ -40,8 +40,7 @@
         ['trash', '回收站'],
         ['shared', '我的分享'],
         ['explore', '发现分享'],
-        ['tasks', '后台进程'],
-        ['plugins', '插件广场']
+        ['tasks', '后台进程']
     ];
 
     /* 顶栏按钮：DOM 里的定位选择器 → 显示名 */
@@ -55,8 +54,6 @@
     ];
 
     function def() {
-        // 插件广场默认显示：移动端已能用（只是不显示依赖本地后端的条目），
-        // 桌面端也常去。要隐藏就在侧边栏右键里勾掉。
         var hidden = {};
         return {
             v: KEY_V,
@@ -105,7 +102,7 @@
 
         /* ★ 只在各自分组容器内重排，绝不跨容器搬。
            侧边栏分了多组（"任务"就是独立的 nav-section），
-           如果统一 append 到第一个容器，后台进程和插件广场会被搬进第一组，
+           如果统一 append 到第一个容器，后台进程会被搬进第一组，
            分组标题就对不上内容了。 */
         var groups = document.querySelectorAll('.sidebar .nav-section, .sidebar nav');
         var seen = [];

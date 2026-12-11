@@ -52,7 +52,7 @@ CORE_FILES = [
     'custom', 'theme', 'i18n-scan', 'onboarding', 'app',
 ]
 # 这些不阻塞首屏：登录成功后才加载
-DEFERRED_FILES = ['bridge', 'cangshu-link', 'maintain', 'share', 'plugin-api', 'community']
+DEFERRED_FILES = ['bridge', 'cangshu-link', 'maintain', 'share', 'community']
 
 
 

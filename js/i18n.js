@@ -14,7 +14,6 @@ const I18n = {
             //   下载（loadLang 里 code === BUILTIN 直接 return）→ 界面显示裸键
             //   "nav.thousand"。改词必须改这个源，分包是产物不是源。
             'nav.thousand': '千览',
-            'nav.plugins': '插件广场',
             'nav.backend': '后端服务',
             'nav.docs': '使用文档',
             'nav.logout': '退出登录',
@@ -123,7 +122,6 @@ const I18n = {
             'help.tip1': '删除的文件会移到回收站，可从回收站恢复或永久删除',
             'help.tip2': '大文件会自动分片存储，下载时自动合并',
             'help.tip3': '拖拽文件到顶部路径栏的文件夹可移动文件',
-            'help.tip4': '第三方插件需自行评估安全性，官方不担保',
             'help.tip5': 'GitHub API 每小时 5000 次请求，批量操作请注意限流',
             // Toast 消息
             'toast.trashMoved': '文件已移到回收站',
@@ -166,9 +164,9 @@ const I18n = {
             'backend.cardTitle': '后端服务',
             'backend.connected': '已连接',
             'backend.notConnected': '未连接',
-            'backend.cardDesc': '为插件提供网络请求、文件操作、命令执行等能力',
-            'backend.runningDesc': '后端服务运行正常，所有插件功能可用。',
-            'backend.notRunningDesc': '部分插件（如B站下载器）需要后端服务才能运行。点击下方按钮下载，双击运行后自动连接。',
+            'backend.cardDesc': '为本地工具提供网络请求、文件操作、命令执行等能力',
+            'backend.runningDesc': '后端服务运行正常，本地工具功能可用。',
+            'backend.notRunningDesc': '部分本地工具需要后端服务才能运行。点击下方按钮下载，双击运行后自动连接。',
             // 分享
             'share.failed': '分享失败',
             'share.ready': '分享已就绪',
@@ -266,10 +264,7 @@ const I18n = {
             'toast.restoreFailed': '恢复失败',
             'toast.loadFilesFailed': '加载文件失败',
             'toast.loadSharesFailed': '加载分享失败',
-            'toast.loadPluginsFailed': '加载插件市场失败',
             'share.deleted': '分享已删除',
-            'plugin.uninstalled': '已卸载',
-            'plugin.notInstalled': '插件未安装',
             // 备份
             'backup.imported': '备份已导入，正在刷新...',
             'backup.importFailed': '导入失败: 文件格式错误',
@@ -282,11 +277,6 @@ const I18n = {
             'error.enterFolderName': '请输入文件夹名称',
             'error.enterNewName': '请输入新名称',
             'error.selectFiles': '请选择文件',
-            // 插件广场
-            'plugin.loading': '正在加载插件市场...',
-            'plugin.market': '插件市场',
-            'plugin.plugins': '个插件',
-            'plugin.installed': '已安装',
             // 收藏
             'toast.starredCount': '收藏（{count}个）',
             // 后端管理
@@ -301,10 +291,6 @@ const I18n = {
             'backend.downloadNew': '下载新版本',
             'backend.logsTitle': '请求日志（最近100条）',
             'backend.noLogs': '暂无日志',
-            // 插件运行
-            'plugin.running': '插件运行中 · 通过 postMessage 与 GitHub Drive 交互',
-            'plugin.searchingAll': '正在搜索全网插件...',
-            'plugin.searchFailed': '搜索失败',
             'backend.officialSource': '官方源',
             'backend.fastDownload': '加速下载',
             // API 限流
@@ -329,15 +315,13 @@ const I18n = {
             'share.searching': '正在搜索公开分享...',
             // 应用
             'app.versionTitle': '当前版本：{version}\n最新版本请查看仓库 commit',
-            'plugin.confirmTrust': '确认信任此作者并继续安装？',
-            'backend.settingsDesc': '后端服务为插件提供网络请求、文件操作、命令执行等能力。',
+            'backend.settingsDesc': '后端服务为本地工具提供网络请求、文件操作、命令执行等能力。',
             // 视图标题
             'view.allFiles': '全部文件',
             'view.recent': '最近使用',
             'view.starred': '收藏',
             'view.shared': '我的分享',
             'view.explore': '发现分享',
-            'view.plugins': '插件广场',
             // 按钮
             'btn.upload': '上传',
             'btn.newFolder': '新建文件夹',
@@ -361,20 +345,6 @@ const I18n = {
             'btn.update': '检查更新',
             'btn.shutdown': '停止服务',
             'btn.downloadNew': '下载新版本',
-            // 插件
-            'plugin.official': '官方插件',
-            'plugin.community': '发现插件',
-            'plugin.all': '全部',
-            'plugin.tools': '工具',
-            'plugin.games': '游戏',
-            'plugin.game': '游戏',
-            'plugin.communityTag': '第三方',
-            'plugin.noPlugins': '暂无可用插件',
-            'plugin.installing': '正在安装...',
-            'plugin.installSuccess': '安装成功',
-            'plugin.installFailed': '安装失败',
-            'plugin.runFailed': '插件未安装',
-            'plugin.securityWarning': '第三方插件安全警告\n\n此插件来自第三方开发者，GitHub Drive 无法保证安全性。\n插件可能访问你的文件、Token 和个人信息。\n\n确认信任此作者并继续安装？',
             // 后端
             'backend.title': '后端服务管理',
             'backend.running': '运行中',
@@ -388,7 +358,7 @@ const I18n = {
             'backend.url': '后端地址',
             'backend.connectFailed': '无法连接',
             'backend.saved': '后端地址已保存',
-            'backend.desc': '后端服务为插件提供网络请求、文件操作、命令执行等能力。',
+            'backend.desc': '后端服务为本地工具提供网络请求、文件操作、命令执行等能力。',
             'backend.noAuthNeeded': '下载后双击运行即可，无需授权码。',
             // 分享
             'share.creating': '正在创建分享...',
@@ -420,11 +390,8 @@ const I18n = {
             'common.unknown': '未知',
             'common.searching': '搜索中...',
             'common.noResults': '没有找到结果',
-            // 按需加载 / 插件语言包（v0.0.89）
             'i18n.loadFail': '语言包加载失败，已回退中文',
-            'i18n.fromPlugin': '插件',
             'i18n.needDownload': '需下载',
-            'i18n.pluginLangAdded': '插件注册了新语言',
             /* ---- v0.0.89 界面硬编码串（由 i18n-scan 反查使用） ---- */
             's.dashboard': "仪表盘",
             's.share': "分享",
@@ -471,10 +438,8 @@ const I18n = {
             's.publicShareHint': "分享文件时会自动创建公开仓库，其他人可以在这里发现",
             's.noTasks': "没有正在进行的任务",
             's.tasksHint': "上传、下载、分享、整理仓库都会出现在这里",
-            's.pluginSubmit': "访问插件仓库提交你的插件",
             's.loading': "加载中...",
             's.loadSharesFail': "加载分享失败",
-            's.loadPluginsFail': "加载插件市场失败",
             's.nSelected': "{n} 项已选",
             's.selectAll': "全选",
             's.more': "更多",
@@ -527,9 +492,9 @@ const I18n = {
     _packs: {},
     /** 正在加载的 Promise，避免同一语言重复发起请求 */
     _loading: {},
-    /** 插件注册的语言包：code → {meta, dict} */
+    /** 外部语言包注册的语言包：code → {meta, dict} */
     _pluginPacks: {},
-    /** 插件语言包的持久化键 */
+    /** 外部语言包语言包的持久化键 */
     PLUGIN_STORE: 'gd_langpacks',
 
     /**
@@ -587,19 +552,19 @@ const I18n = {
         return !!code && code !== this.BUILTIN && !this.translations[code];
     },
 
-    /* ================= 插件可扩展（v0.0.89） =================
+    /* ================= 外部语言包可扩展（v0.0.89） =================
      *
-     * 用户要的是："做一个傣语翻译包插件，插件就能直接添加 i18n"。
-     * 所以语言不能是写死的六项 —— 插件要能整门语言注册进来，
+     * 用户要的是："做一个傣语翻译包外部语言包，外部语言包就能直接添加 i18n"。
+     * 所以语言不能是写死的六项 —— 外部语言包要能整门语言注册进来，
      * 并且出现在语言选择器里。
      *
      * ★ 为什么要持久化
-     *   插件只在被打开时才运行。若词典只存在内存里，插件一关语言就没了，
-     *   而用户并不会把每个插件都常开。注册一次写进 localStorage，
-     *   之后每次启动自动恢复。插件更新词典时重新注册即可覆盖。
+     *   外部语言包只在被打开时才运行。若词典只存在内存里，外部语言包一关语言就没了，
+     *   而用户并不会把每个外部语言包都常开。注册一次写进 localStorage，
+     *   之后每次启动自动恢复。外部语言包更新词典时重新注册即可覆盖。
      */
 
-    /** 插件注册/更新一门语言。opts.merge=只补词条；opts.persist=false=不落盘 */
+    /** 外部语言包注册/更新一门语言。opts.merge=只补词条；opts.persist=false=不落盘 */
     registerLang(code, meta, dict, opts) {
         if (!code || typeof code !== 'string' || !dict || typeof dict !== 'object') return false;
         opts = opts || {};
@@ -618,7 +583,7 @@ const I18n = {
         return true;
     },
 
-    /** 只给已存在的语言补/改词条（插件最常用的场景） */
+    /** 只给已存在的语言补/改词条（外部语言包最常用的场景） */
     mergeLang(code, dict, opts) {
         if (!code || !dict || typeof dict !== 'object') return false;
         const base = (this._pluginPacks[code] && this._pluginPacks[code].dict) ||
@@ -627,7 +592,7 @@ const I18n = {
                                  Object.assign({ merge: true }, opts || {}));
     },
 
-    /** 移除插件注册的语言。内建六种受保护，删不掉 */
+    /** 移除外部语言包注册的语言。内建六种受保护，删不掉 */
     unregisterLang(code) {
         if (!this._pluginPacks[code]) return false;
         delete this._pluginPacks[code];
@@ -642,7 +607,7 @@ const I18n = {
         return true;
     },
 
-    /** 列出所有可用语言（含插件注册的） */
+    /** 列出所有可用语言（含外部语言包注册的） */
     listLangs() {
         const self = this;
         return this.LANGS.map(function (c) {
@@ -701,7 +666,6 @@ const I18n = {
     },
 
     init() {
-        // 插件注册过的语言先恢复 —— 否则插件没在运行时，那门语言就消失了
         this._restorePluginPacks();
 
         let saved = null;
@@ -731,7 +695,7 @@ const I18n = {
         return this.current;
     },
 
-    /** 这个语言代码我们认识吗（已加载的内建包 / 待下载 / 插件注册过） */
+    /** 这个语言代码我们认识吗（已加载的内建包 / 待下载 / 外部语言包注册过） */
     _known(code) {
         if (!code) return false;
         if (this.translations[code]) return true;
@@ -861,10 +825,8 @@ const I18n = {
     pick() {
         const self = this;
         const rows = this.LANGS.map(function (code) {
-            // 插件注册的语言可能没给 meta，也可能还没下载 —— 都要有兜底显示
             const m = self.META[code] ||
                       { name: code, own: code, flag: '\u{1F310}', rtl: false };
-            const isPlugin = !!self._pluginPacks[code];
             const needDl = self.needsDownload(code);
             const cur = code === self.current;
             return '<div data-gd-lang="' + code + '" style="display:flex;align-items:center;gap:12px;'
@@ -876,7 +838,6 @@ const I18n = {
                 + '<div style="font-weight:600;font-size:14px;color:var(--text-primary);">' + m.own + '</div>'
                 + '<div style="font-size:12px;color:var(--text-secondary);">' + m.name
                 + (m.rtl ? ' · RTL' : '')
-                + (isPlugin ? ' · ' + self.t('i18n.fromPlugin', '插件') : '')
                 + (needDl ? ' · ' + self.t('i18n.needDownload', '需下载') : '')
                 + '</div>'
                 + '</div>'

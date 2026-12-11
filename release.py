@@ -144,7 +144,7 @@ def main():
         print()
         print("示例:")
         print("  python release.py patch \"修复登录bug\"")
-        print("  python release.py minor \"添加插件广场\"")
+        print("  python release.py minor \"改进文件列表\"")
         print("  python release.py major \"2.0大版本重构\"")
         sys.exit(1)
     

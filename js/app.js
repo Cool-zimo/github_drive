@@ -109,7 +109,7 @@ class App {
      * ★ 用账号 id 登录，而不是把 token 拼进 onclick。
      *
      *   旧写法 <div onclick="app.login('${acc.token}')"> 让 token 出现在
-     *   真实 DOM 里 —— 任何能写 DOM 的东西（插件、第三方脚本）都能直接读到，
+     *   真实 DOM 里 —— 任何能写 DOM 的东西（第三方脚本）都能直接读到，
      *   比文件路径那类注入的攻击面大得多。
      *   改成只暴露 id，token 从内存里的账号表取。
      */
@@ -227,7 +227,7 @@ class App {
     }
 
     /**
-     * 加载非首屏模块（bridge / cangshu-link / maintain / share / plugin-api）。
+     * 加载非首屏模块（bridge / cangshu-link / maintain / share）。
      *
      * 这五个只有登录后才用得到，却占了约 141KB 源码。首屏（登录页）不加载它们，
      * 打开页面的等待时间能短一截。
@@ -2503,206 +2503,7 @@ class App {
         return resp.json();
     }
 
-    // ==================== 插件系统 ====================
-    PLUGIN_REPO = 'Cool-zimo/github_drive_plugins';
-    PLUGIN_REPO_BRANCH = 'main';
-
-    getInstalledPlugins() {
-        try { return JSON.parse(localStorage.getItem('gd_plugins') || '{}'); }
-        catch { return {}; }
-    }
-
-    saveInstalledPlugins(plugins) {
-        localStorage.setItem('gd_plugins', JSON.stringify(plugins));
-    }
-
-    CACHE_TTL = 5 * 60 * 1000; // 缓存5分钟
-
-    getCache(key) {
-        try {
-            const raw = localStorage.getItem(key);
-            if (!raw) return null;
-            const cache = JSON.parse(raw);
-            if (Date.now() - cache.timestamp > this.CACHE_TTL) return null;
-            return cache.data;
-        } catch { return null; }
-    }
-
-    setCache(key, data) {
-        try { localStorage.setItem(key, JSON.stringify({ data, timestamp: Date.now() })); } catch {}
-    }
-
-    // 搜索第三方插件（众筹模式，搜索 GD-Plugin- 开头的仓库）
-    async searchCommunityPlugins(page = 1, perPage = 30) {
-        // 命名格式：GD-Plugin-{项目名}-{开发者}
-        const result = await this.api.searchRepositories('GD-Plugin in:name', page, perPage);
-        const repos = result.items || [];
-        const plugins = [];
-        // 严格命名格式正则
-        const nameRegex = /^GD-Plugin-[^-]+-[^-]+$/;
-        for (const repo of repos) {
-            try {
-                // 跳过官方仓库
-                if (repo.full_name === 'Cool-zimo/github_drive_plugins') continue;
-                // 1. 严格检查仓库名格式
-                if (!nameRegex.test(repo.name)) {
-                    console.debug('跳过命名格式不符的仓库:', repo.name);
-                    continue;
-                }
-                // 2. 检查是否空仓库（size=0 或没有默认分支）
-                if (repo.size === 0 || !repo.default_branch) {
-                    console.debug('跳过空仓库:', repo.full_name);
-                    continue;
-                }
-                // 3. 必须有 plugin.json
-                let manifest = null;
-                let entryFile = null;
-                try {
-                    const raw = await this.api.getFileRaw(repo.owner.login, repo.name, 'plugin.json', repo.default_branch);
-                    manifest = JSON.parse(new TextDecoder('utf-8').decode(raw));
-                    entryFile = manifest?.file;
-                } catch {
-                    console.debug('跳过无plugin.json的仓库:', repo.full_name);
-                    continue;
-                }
-                // 4. 入口文件必须在 plugin.json 中指定
-                if (!entryFile) {
-                    console.debug('跳过plugin.json未指定入口文件的仓库:', repo.full_name);
-                    continue;
-                }
-                const plugin = {
-                    id: 'community-' + repo.full_name.replace('/', '-'),
-                    name: manifest?.name || repo.name,
-                    description: manifest?.description || repo.description || '暂无描述',
-                    author: manifest?.author || repo.owner.login,
-                    version: manifest?.version || '1.0.0',
-                    icon: manifest?.icon || '🧩',
-                    type: manifest?.type || 'plugin',
-                    file: entryFile,
-                    community: true,
-                    repoUrl: repo.html_url,
-                    repoFullName: repo.full_name,
-                    stars: repo.stargazers_count,
-                    updatedAt: repo.updated_at,
-                    hasManifest: !!manifest
-                };
-                plugins.push(plugin);
-            } catch (e) {
-                console.debug('跳过插件仓库:', repo.full_name, e.message);
-            }
-        }
-        return { plugins, total: result.total_count || 0, hasMore: repos.length >= perPage };
-    }
-
-    // 安装第三方插件
-    async installCommunityPlugin(pluginInfo) {
-        try {
-            this.ui.showToast('正在安装 ' + pluginInfo.name + '...', 'info');
-            const [owner, repo] = pluginInfo.repoFullName.split('/');
-            let data;
-            try {
-                data = await this.api.getFileRaw(owner, repo, pluginInfo.file, 'main');
-            } catch (e) {
-                this.ui.showToast('安装失败：入口文件 "' + pluginInfo.file + '" 不存在，请去插件仓库确认', 'error');
-                window.open(pluginInfo.repoUrl, '_blank');
-                return;
-            }
-            const html = new TextDecoder('utf-8').decode(data);
-            const installed = this.getInstalledPlugins();
-            installed[pluginInfo.id] = {
-                ...pluginInfo,
-                html,
-                installedAt: new Date().toISOString()
-            };
-            this.saveInstalledPlugins(installed);
-            this.ui.showToast(pluginInfo.name + ' 安装成功', 'success');
-            this.showPluginMarket();
-            if (window.ExtHost) window.ExtHost.refresh();
-        } catch (e) {
-            this.ui.showToast('安装失败: ' + e.message, 'error');
-        }
-    }
-
-    async showPluginMarket() {
-        // 移动端可用：只是不显示需要本地后端的条目（见 ui.renderPluginMarket）
-        const cached = this.getCache('gd_cache_plugins');
-        const installed = this.getInstalledPlugins();
-        if (cached) {
-            this.ui.renderPluginMarket?.(cached, installed);
-            // 后台静默更新
-            this._refreshPluginCache();
-        } else {
-            this.ui.showPluginLoading?.();
-            await this._refreshPluginCache();
-        }
-    }
-
-    async _refreshPluginCache() {
-        try {
-            const [owner, repo] = this.PLUGIN_REPO.split('/');
-            const data = await this.api.getFileRaw(owner, repo, 'plugins.json', this.PLUGIN_REPO_BRANCH);
-            const manifestText = new TextDecoder('utf-8').decode(data);
-            const manifest = JSON.parse(manifestText);
-            const plugins = manifest.plugins || [];
-            this.setCache('gd_cache_plugins', plugins);
-            const installed = this.getInstalledPlugins();
-            this.ui.renderPluginMarket?.(plugins, installed);
-        } catch (e) {
-            if (!this.getCache('gd_cache_plugins')) {
-                this.ui.showToast('加载插件市场失败: ' + e.message, 'error');
-                this.ui.renderPluginMarket?.([], {});
-            }
-        }
-    }
-
-    async installPlugin(pluginInfo) {
-        try {
-            this.ui.showToast('正在安装 ' + pluginInfo.name + '...', 'info');
-            const [owner, repo] = this.PLUGIN_REPO.split('/');
-            const data = await this.api.getFileRaw(owner, repo, pluginInfo.file, this.PLUGIN_REPO_BRANCH);
-            const html = new TextDecoder('utf-8').decode(data);
-            const installed = this.getInstalledPlugins();
-            installed[pluginInfo.id] = {
-                ...pluginInfo,
-                html,
-                installedAt: new Date().toISOString()
-            };
-            this.saveInstalledPlugins(installed);
-            this.ui.showToast(pluginInfo.name + ' 安装成功', 'success');
-            this.showPluginMarket();
-            if (window.ExtHost) window.ExtHost.refresh();
-        } catch (e) {
-            this.ui.showToast('安装失败: ' + e.message, 'error');
-        }
-    }
-
-    uninstallPlugin(pluginId) {
-        const installed = this.getInstalledPlugins();
-        const plugin = installed[pluginId];
-        if (!plugin) return;
-        if (!confirm('确定卸载 "' + plugin.name + '" 吗？')) return;
-        delete installed[pluginId];
-        this.saveInstalledPlugins(installed);
-        this.ui.showToast('已卸载 ' + plugin.name, 'success');
-        this.showPluginMarket();
-        if (window.ExtHost) window.ExtHost.refresh();
-    }
-
-    runPlugin(pluginId) {
-        const installed = this.getInstalledPlugins();
-        const plugin = installed[pluginId];
-        if (!plugin) { this.ui.showToast(I18n.t('plugin.notInstalled'), 'error'); return; }
-        // v2 扩展交给扩展宿主：默认开独立窗口（v1 形态），
-        // 联网 / 命令 / 状态栏 / 存储 / 多窗口这些 API 能力由 v2 提供。
-        // v1 插件保持原来的 showPluginRunner 路径，行为完全不变。
-        if (window.ExtHost && ExtHost.isV2(plugin)) {
-            ExtHost.open(plugin);
-            if (window.ExtHost.refresh) window.ExtHost.refresh();
-            return;
-        }
-        this.ui.showPluginRunner?.(plugin);
-    }
-
+    // ==================== 跨应用消息（仓鼠联动 / 跨应用桥） ====================
     // 插件 API（postMessage 通信）
     /**
      * 取仓鼠联动实例（懒创建）
@@ -2796,7 +2597,7 @@ class App {
         return null;
     }
 
-    handlePluginMessage(event, pluginId) {
+    handleAppMessage(event) {
         const data = event.data;
         if (!data || data.type !== 'gd-api') return;
         const { id, action, data: payload } = data;
@@ -2807,58 +2608,7 @@ class App {
         (async () => {
             try {
                 switch (action) {
-                    case 'listFiles': {
-                        const path = payload.path || '/drive_home';
-                        const items = this.storage.listDirectory(path);
-                        respond(items.map(f => ({
-                            name: f.name, path: f.path,
-                            isFolder: !!f.isFolder, size: f.size || 0
-                        })));
-                        break;
-                    }
-                    case 'downloadFile': {
-                        const blob = await this.fileManager.getFileBlob(payload.path);
-                        const text = await blob.text();
-                        respond(text);
-                        break;
-                    }
-                    case 'uploadFile': {
-                        const { name, content, path } = payload;
-                        const blob = new Blob([content], { type: 'application/octet-stream' });
-                        const file = new File([blob], name);
-                        await this.fileManager.uploadFile(file, path || '/drive_home');
-                        await this.loadFiles();
-                        respond({ success: true });
-                        break;
-                    }
-                    case 'showToast':
-                        this.ui.showToast(payload.message, payload.type || 'info');
-                        respond({ success: true });
-                        break;
-                    case 'getCurrentPath':
-                        respond(this.fileManager.currentPath);
-                        break;
-                    case 'getToken':
-                        respond(this.storage.getToken());
-                        break;
-                    case 'getBackendConfig':
-                        respond(this.getBackendConfig());
-                        break;
-                    case 'backendRequest': {
-                        const config = this.getBackendConfig();
-                        const baseUrl = config.url || 'http://localhost:8787';
-                        const token = config.token || '';
-                        const headers = { 'Content-Type': 'application/json' };
-                        if (token) headers['X-Auth-Token'] = token;
-                        const resp = await fetch(baseUrl + (payload.path || '/'), {
-                            method: payload.method || 'GET',
-                            headers,
-                            body: payload.body ? JSON.stringify(payload.body) : undefined
-                        });
-                        const text = await resp.text();
-                        try { respond(JSON.parse(text)); } catch { respond(text); }
-                        break;
-                    }
+                    // ==================== 仓鼠联动 ====================
                     // ==================== 仓鼠联动 ====================
                     // 读写「仓鼠」的管理配置，实现两个应用数据互通。
                     // 配置真实来源是 GitHub 仓库 cangshu-config/cangshu.json，
@@ -2879,7 +2629,7 @@ class App {
                         if (!link) { respond(null, '未登录'); break; }
                         const inst = await link.isInstalled();
                         const cfg = await link.getConfig();
-                        // 带上 owner：插件要能告诉用户"当前登录的是哪个账号"。
+                        // 带上 owner：调用方要能提示"当前登录的是哪个账号"。
                         // 配置仓库是账号私有的，Feng-zimo 下找不到 Cool-zimo 的
                         // cangshu-config 是正常现象，不提示账号就会让人以为没装仓鼠。
                         const exists = !!(cfg.ok && cfg.exists);
@@ -2997,8 +2747,6 @@ class App {
                     }
                     case 'api.listActions':
                         respond([
-                            'listFiles', 'downloadFile', 'uploadFile', 'showToast',
-                            'getCurrentPath', 'getToken', 'getBackendConfig', 'backendRequest',
                             'cangshu.status', 'cangshu.getConfig', 'cangshu.listRepos',
                             'cangshu.addRepo', 'cangshu.removeRepo', 'cangshu.hasRepo',
                             'cangshu.setAlias', 'cangshu.ensureConfig', 'cangshu.open', 'cangshu.url',

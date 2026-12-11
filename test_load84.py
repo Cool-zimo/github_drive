@@ -39,7 +39,7 @@ CORE_FILES = [
     'task-dock', 'ui', 'i18n', 'version', 'anim', 'gesture', 'custom',
     'theme', 'i18n-scan', 'app',
 ]
-DEFERRED = ['bridge', 'cangshu-link', 'maintain', 'share', 'plugin-api']
+DEFERRED = ['bridge', 'cangshu-link', 'maintain', 'share']
 
 html = open(INDEX, encoding='utf-8').read()
 

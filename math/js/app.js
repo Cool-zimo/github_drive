@@ -1,10 +1,10 @@
 /**
- * 口算练习
+ * 口算练习（独立页面）
  *
  * 三条硬约束：
  *   1. 零 emoji —— 所有图标都是内联线条 SVG，跟 Drive 同一套风格
- *   2. 要登录 —— 沿用 Drive 的身份（sessionStorage 的 tab_* 键），没登录就只能看登录卡
- *   3. 记录保留 —— 成绩按账号存 localStorage；未交卷的答题进度也存，刷新/关掉都能续
+ *   2. 不需要登录 —— 不验证 Token、不发任何网络请求，打开就能练
+ *   3. 全部存浏览器 —— 成绩与未交卷的答题进度都在 localStorage，刷新/关掉都能续
  */
 (function () {
     'use strict';
@@ -38,43 +38,10 @@
 
     // ==================== 身份（沿用 Drive 的存储键）====================
     var PREFIX = 'github_drive_';
-    var sess = {
-        get: function (k) { try { return sessionStorage.getItem(PREFIX + 'tab_' + k); } catch (e) { return null; } },
-        set: function (k, v) { try { sessionStorage.setItem(PREFIX + 'tab_' + k, v); } catch (e) {} },
-        del: function (k) { try { sessionStorage.removeItem(PREFIX + 'tab_' + k); } catch (e) {} }
-    };
     function lsGet(k, d) {
         try { var v = localStorage.getItem(PREFIX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; }
     }
     function lsSet(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch (e) {} }
-
-    function savedAccounts() { return lsGet('accounts', []) || []; }
-
-    function currentUser() {
-        try {
-            var u = sess.get('user');
-            if (u) { var o = JSON.parse(u); if (o && o.login) return o; }
-        } catch (e) {}
-        var accs = savedAccounts();
-        if (accs.length) {
-            var cur = lsGet('current_account', null);
-            var hit = accs.filter(function (a) { return a.id === cur; })[0] || accs[0];
-            if (hit && hit.user && hit.user.login) return hit.user;
-        }
-        return null;
-    }
-
-    function persistLogin(user, token) {
-        sess.set('user', JSON.stringify(user));
-        sess.set('token', token || '');
-        var accs = savedAccounts();
-        var id = user.login;
-        var hit = accs.filter(function (a) { return a.id === id; })[0];
-        if (hit) { hit.user = user; if (token) hit.token = token; hit.lastUsed = new Date().toISOString(); }
-        else accs.push({ id: id, token: token || '', user: user, addedAt: new Date().toISOString(), lastUsed: new Date().toISOString() });
-        lsSet('accounts', accs);
-        lsSet('current_account', id);
-    }
 
     // ==================== 出题 ====================
     // mulberry32：同一个种子必然产出同一组题，这是分享链接能复现的前提
@@ -109,7 +76,6 @@
 
     // ==================== 状态 ====================
     var S = {
-        user: null,
         type: 'mix',
         count: 50,
         sheet: null,
@@ -122,8 +88,8 @@
         shared: false      // 本次是不是别人分享来的
     };
 
-    function recKey() { return 'math_records_' + (S.user ? S.user.login : 'anon'); }
-    function draftKey() { return 'math_draft_' + (S.user ? S.user.login : 'anon'); }
+    function recKey() { return 'math_records'; }
+    function draftKey() { return 'math_draft'; }
 
     function getRecords() { return lsGet(recKey(), []) || []; }
     function addRecord(r) {
@@ -162,49 +128,9 @@
         window.scrollTo(0, 0);
     }
 
-    // ==================== 登录门 ====================
-    function renderGate() {
-        $('gate').hidden = false;
-        $('app').hidden = true;
-        var accs = savedAccounts().filter(function (a) { return a && a.user && a.user.login; });
-        var box = $('gate-users');
-        if (accs.length) {
-            box.hidden = false;
-            $('gate-users-list').innerHTML = accs.map(function (a) {
-                return '<button type="button" class="gate-user-btn" data-login="' + esc(a.user.login) + '">' +
-                    icon('user') + '<span><span class="gub-login">' + esc(a.user.login) + '</span>' +
-                    '<span class="gub-sub">沿用此账号</span></span></button>';
-            }).join('');
-            Array.prototype.forEach.call(box.querySelectorAll('.gate-user-btn'), function (b) {
-                b.addEventListener('click', function () {
-                    var login = b.getAttribute('data-login');
-                    var acc = accs.filter(function (a) { return a.user.login === login; })[0];
-                    persistLogin(acc.user, acc.token || '');
-                    enter(acc.user);
-                });
-            });
-        } else {
-            box.hidden = true;
-        }
-        setIcon($('gate-eye'), 'eye');
-    }
-
-    function checkToken(token) {
-        return fetch('https://api.github.com/user', {
-            headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json' }
-        }).then(function (r) {
-            if (!r.ok) throw new Error(r.status === 401 ? '令牌无效或已过期' : '验证失败（' + r.status + '）');
-            return r.json();
-        });
-    }
-
-    function enter(user) {
-        S.user = user;
-        $('gate').hidden = true;
-        $('app').hidden = false;
-        $('who-name').textContent = user.login;
+    // ==================== 进入应用（无需登录） ====================
+    function enter() {
         setIcon($('btn-records'), 'list');
-        setIcon($('btn-logout'), 'logout');
         setIcon($('btn-back'), 'back');
         Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { setIcon(b, 'close'); });
         renderHome();
@@ -215,12 +141,6 @@
                 parseInt(q.get('n'), 10) || 50,
                 q.get('t') || 'mix', true);
         }
-    }
-
-    function logout() {
-        sess.del('user'); sess.del('token');
-        clearDraft();
-        location.reload();
     }
 
     // ==================== 首页 ====================
@@ -472,7 +392,6 @@
             renderRecords();
             toast('记录已清空');
         });
-        $('btn-logout').addEventListener('click', logout);
         $('btn-resume').addEventListener('click', function () {
             var d = loadDraft();
             if (!d) return;
@@ -502,53 +421,8 @@
             if (e.key === 'Escape') $('share-modal').hidden = true;
         });
 
-        $('gate-enter').addEventListener('click', function () {
-            var token = $('gate-token').value.trim();
-            var err = $('gate-err');
-            if (!token) { err.hidden = false; err.textContent = '请填写令牌'; return; }
-            err.hidden = true;
-            var btn = $('gate-enter');
-            btn.disabled = true; btn.textContent = '验证中…';
-            checkToken(token).then(function (u) {
-                persistLogin(u, token);
-                enter(u);
-            }).catch(function (e) {
-                btn.disabled = false; btn.textContent = '登录并进入';
-                err.hidden = false; err.textContent = e.message || '登录失败';
-            });
-        });
-        $('gate-token').addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') $('gate-enter').click();
-        });
-        $('gate-eye').addEventListener('click', function () {
-            var i = $('gate-token'), b = $('gate-eye');
-            var show = i.type === 'password';
-            i.type = show ? 'text' : 'password';
-            setIcon(b, show ? 'eyeOff' : 'eye');
-        });
+        enter();
 
-        // 身份：URL 上的 with_token 优先（换号/直链），其次是本机已登录
-        var raw = (location.search || '') + ((location.hash || '').indexOf('with_token=') >= 0 ? '&' + location.hash.replace(/^#/, '') : '');
-        var urlParams = new URLSearchParams(raw);
-        var tk = urlParams.get('with_token');
-        if (tk) {
-            checkToken(tk).then(function (u) {
-                persistLogin(u, tk);
-                // 令牌用掉就从地址栏抹掉 —— 否则会留在浏览器历史记录里
-                urlParams.delete('with_token');
-                var rest = urlParams.toString();
-                var clean = location.pathname + (rest ? '?' + rest : '');
-                try { history.replaceState(null, '', clean); } catch (e) {}
-                enter(u);
-            }).catch(function () { afterAuth(); });
-        } else {
-            afterAuth();
-        }
-
-        function afterAuth() {
-            var u = currentUser();
-            if (u) enter(u); else renderGate();
-        }
     }
 
     function bindSeg(id, attr, cb) {
