@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>局域网聊天 · LAN Chat</title>
+<meta name="description" content="局域网内文字、图片、语音、文件互传；自动发现设备、私聊、拉群、保留连接记录。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="scan" class="scan" hidden>
+  <div class="scan-card">
+    <div class="scan-ring"></div>
+    <h1>正在寻找局域网服务…</h1>
+    <p id="scan-msg">扫描本机、历史地址与常见网关端口</p>
+    <div class="scan-row">
+      <input id="scan-host" type="text" placeholder="手动指定，如 192.168.1.7:8787" autocomplete="off">
+      <button id="scan-go" class="btn btn-primary">连接</button>
+    </div>
+    <p class="scan-tip">在电脑上运行 LanChatServer.exe，同一 WiFi 下的设备打开这个页面就会自动连上。</p>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside class="side" id="side">
+    <div class="side-head">
+      <div class="brand"><b>局域网聊天</b><span id="host-txt"></span></div>
+      <button class="icon-btn" id="btn-settings" title="连接设置" aria-label="连接设置">⚙</button>
+    </div>
+
+    <div class="me-card">
+      <span class="dot"></span>
+      <input id="me-name" type="text" maxlength="32" title="点击改设备名">
+      <small id="me-id"></small>
+    </div>
+
+    <div class="side-scroll">
+      <div class="sec-title">会话</div>
+      <div class="item active" id="nav-all" data-target="all">
+        <span class="ico">#</span><span class="txt">大厅（所有人）</span><span class="badge" id="badge-all"></span>
+      </div>
+
+      <div class="sec-title"><span>在线设备 <b id="cnt-peers">0</b></span><button class="mini" id="btn-refresh" title="刷新">↻</button></div>
+      <div id="peer-list" class="list"></div>
+
+      <div class="sec-title"><span>群 <b id="cnt-rooms">0</b></span><button class="mini" id="btn-create-room" title="拉群">＋</button></div>
+      <div id="room-list" class="list"></div>
+
+      <div class="sec-title"><span>连接记录 <b id="cnt-known">0</b></span><button class="mini" id="btn-toggle-known" title="展开">⌄</button></div>
+      <div id="known-list" class="list" hidden></div>
+    </div>
+
+    <div class="side-foot"><span class="dot" id="conn-dot"></span><span id="conn-txt">连接中</span><span id="worker-txt"></span></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <button class="icon-btn menu-btn" id="btn-menu" aria-label="侧栏">☰</button>
+      <div class="top-title"><b id="chat-title">大厅（所有人）</b><small id="chat-sub">在同一局域网下开页的设备都在这里</small></div>
+      <button class="btn btn-sm" id="btn-invite" hidden>拉人进群</button>
+      <button class="btn btn-sm" id="btn-leave" hidden>退出群</button>
+    </header>
+
+    <div id="msgs" class="msgs"></div>
+
+    <div id="drop" class="drop" hidden>松开即可发送文件 / 图片</div>
+
+    <footer class="compose">
+      <div class="tools">
+        <button class="tool" id="btn-image" title="传照片（直接渲染）">▣<small>照片</small></button>
+        <button class="tool" id="btn-file" title="传文件">▤<small>文件</small></button>
+        <button class="tool" id="btn-voice" title="按住录音，松开发送">◉<small>语音</small></button>
+        <span id="rec-tip" class="rec-tip" hidden>● 录音中… 松开发送</span>
+        <span id="up-tip" class="up-tip" hidden></span>
+      </div>
+      <div class="input-row">
+        <textarea id="input" rows="1" placeholder="输入文字，Ctrl+Enter / Enter 发送" maxlength="4000"></textarea>
+        <button class="btn btn-primary" id="btn-send">发送</button>
+      </div>
+      <input type="file" id="file-image" accept="image/*" multiple hidden>
+      <input type="file" id="file-any" multiple hidden>
+    </footer>
+  </main>
+</div>
+
+<!-- 建群 / 拉人 -->
+<div class="modal" id="modal-room" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-box">
+    <div class="modal-head"><b id="room-modal-title">拉群</b><button class="icon-btn" data-close>✕</button></div>
+    <div id="room-name-row" class="modal-row"><input id="room-name" type="text" placeholder="群名称" maxlength="40"></div>
+    <p class="modal-tip">勾选要拉进来的设备（不含自己）</p>
+    <div id="room-pick" class="pick"></div>
+    <div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="btn-room-ok">确定</button></div>
+  </div>
+</div>
+
+<!-- 连接设置 -->
+<div class="modal" id="modal-settings" hidden>
+  <div class="modal-mask" data-close></div>
+  <div class="modal-box">
+    <div class="modal-head"><b>连接设置</b><button class="icon-btn" data-close>✕</button></div>
+    <label class="lbl">服务器地址</label>
+    <input id="set-host" type="text" placeholder="192.168.1.7:8787">
+    <label class="lbl">连接口令（服务端 --token 时填）</label>
+    <input id="set-token" type="password" placeholder="留空表示没有口令" autocomplete="off">
+    <label class="lbl">本机设备名</label>
+    <input id="set-name" type="text" maxlength="32">
+    <div class="modal-foot"><button class="btn" data-close>取消</button><button class="btn btn-primary" id="btn-set-ok">保存并重新连接</button></div>
+  </div>
+</div>
+
+<div class="modal" id="modal-img" hidden>
+  <div class="modal-mask" data-close></div>
+  <img id="img-big" alt="图片预览">
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
