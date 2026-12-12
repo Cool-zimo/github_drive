@@ -4,6 +4,7 @@ name: Build LanChatServer.exe (Windows)
 # 【防循环】CI 回写 dist/ 产物时用 paths-ignore 排除 + commit message 带 [skip ci]。
 on:
   push:
+    # GitHub 不允许同一事件同时用 paths 与 paths-ignore，排除项用 ! 前缀写在 paths 里
     paths:
       - 'lan-chat/LanChatServer.py'
       - 'lan-chat/index.html'
@@ -11,8 +12,7 @@ on:
       - 'lan-chat/app.js'
       - 'lan-chat/ci_smoke.py'
       - '.github/workflows/build-exe.yml'
-    paths-ignore:
-      - 'lan-chat/dist/**'
+      - '!lan-chat/dist/**'
   workflow_dispatch:
 
 permissions:
