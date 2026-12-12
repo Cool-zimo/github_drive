@@ -35,9 +35,10 @@ echo ============================================================
 echo   完成：dist\LanChatServer.exe
 echo.
 echo   双击运行即可（会弹出终端管理界面，显示在线设备）
-echo   其他设备访问 http://本机IP:8787/
+echo   其他设备访问 https://本机IP:8787/ （自签证书，首次点「高级 - 继续」）
+echo   老设备仍可用 http://本机IP:8787/，同端口自动识别
 echo   常用参数： LanChatServer.exe --port 9000 --workers 4 --token abc
-echo   state.json 会自动生成在 exe 同目录，保存连接记录与群
+echo   state.json 与 certs\ 会自动生成在 exe 同目录
 echo ============================================================
 echo.
 pause

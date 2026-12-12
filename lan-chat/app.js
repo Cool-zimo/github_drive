@@ -62,11 +62,16 @@ function candidates() {
   return out.slice(0, 26);
 }
 
+/* 从 HTTPS 打开时用 https/wss（自签证书在浏览器里点过「继续」即被本源信任）；
+   从 http:// 或 file:// 打开时仍走明文，单端口两侧都能接。 */
+function scheme() { return location.protocol === 'https:' ? 'https://' : 'http://'; }
+function wsscheme() { return location.protocol === 'https:' ? 'wss://' : 'ws://'; }
+
 function probe(host) {
   return new Promise(function (resolve) {
     var ctl = new AbortController(), done = false;
     var t = setTimeout(function () { if (!done) { done = true; ctl.abort(); resolve(null); } }, 1100);
-    fetch('http://' + host + '/api/ping', { signal: ctl.signal, mode: 'cors' })
+    fetch(scheme() + host + '/api/ping', { signal: ctl.signal, mode: 'cors' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (!done) { done = true; clearTimeout(t); resolve(j && j.service === 'lan-chat' ? host : null); } })
       .catch(function () { if (!done) { done = true; clearTimeout(t); resolve(null); } });
@@ -90,7 +95,7 @@ async function discover(manual) {
   if (!found) {
     connState('未找到服务', false);
     $('scan-msg').textContent = location.protocol === 'https:'
-      ? '当前是 HTTPS 页面，浏览器会拦截对局域网 http 服务的探测。请打开服务端终端里显示的 http://IP:8787/ 地址。'
+      ? 'HTTPS 下不会去探测 http 地址。请直接打开服务端终端里的 https://IP:8787/，首次访问点「高级 → 继续」信任自签证书后即自动连上。'
       : '没找到服务。确认电脑上运行了 LanChatServer.exe，且在同一 WiFi；也可以手动填 IP。';
     S.retry++;
     setTimeout(function () { discover(); }, Math.min(15000, 3000 + S.retry * 1000));
@@ -112,7 +117,7 @@ function connect() {
   if (S.ws) { try { S.ws.close(); } catch (e) {} }
   connState('连接中', false);
   var ws;
-  try { ws = new WebSocket('ws://' + S.host + '/ws'); } catch (e) { connState('地址无效', false); return; }
+  try { ws = new WebSocket(wsscheme() + S.host + '/ws'); } catch (e) { connState('地址无效', false); return; }
   S.ws = ws;
   ws.onopen = function () {
     connState('已连接', true); S.retry = 0;

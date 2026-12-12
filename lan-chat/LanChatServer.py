@@ -18,10 +18,14 @@
     · 打包 exe：见 build_exe.bat（PyInstaller --onefile --console）
 
 用法：
-    python LanChatServer.py                       # 默认 0.0.0.0:8787，worker=CPU 核数
+    python LanChatServer.py                       # 默认 0.0.0.0:8787，同一端口自动识别 HTTP/HTTPS
     python LanChatServer.py --port 9000 --workers 4
     python LanChatServer.py --token abc --name 客厅主机
+    python LanChatServer.py --no-https            # 关掉自签 HTTPS，只留明文
     python LanChatServer.py --no-tui              # 无终端界面，纯日志（服务化）
+
+    页面目录与证书都自动定位：优先代码/ exe 所在目录，找不到就把内嵌资源
+    释放到运行目录 web/ 与 certs/；有 openssl 时证书 SAN 会带上本机局域网 IP。
 
 终端界面快捷键： q 退出 · k <cid> 踢连接 · b <文字> 广播公告 · s 立即落盘 · ? 帮助
 """
@@ -34,14 +38,25 @@ import multiprocessing as mp
 import os
 import select
 import socket
+import ssl
 import struct
+import subprocess
 import sys
 import threading
 import time
 import uuid
+import zlib
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'   # RFC 6455
+# ── 内嵌兜底资源：只拷走 .py 也能提供页面与证书 ──────────────
+EMBED_FILES = {
+    'index.html': 'eNrFWFtvG8cVftev2Gzf2qxopUXtFNQChZs8BWmBpij6ONwdkVvtDbsjyuoT7VqWaV1ox5Ed2VIdxbLlRNXFdmPTulBAf4rD2SWf9Bd6ZmavvIh1AiQPBGdnzpxz5pzvXGaK7/3hj5c/+9ufPpIqxDLVsSL7k0xklyflf1SUy5/KbA4jHf4sTJCkVZDnYzIp/+Wzj5VLcjxtIwtPylUDz7qOR2RJc2yCbSCbNXRSmdRx1dCwwj/elwzbIAYyFV9DJp6ceF+K9ylTBpnUnCr2GGNiEBOr9HmNPnoUntzpXL1Ft76R/vta+uT3n0qXK4gUC4Ikp4OOfc0zXGI4dkaNhAu9MR/cW6C797+vXaUPW2F9AQad/d3uo5cwgKX20av24eft46/Ojh92Fr6lt57Rxp1w5aCz16JbjDjcvgqqMOLFetjagkH7dCNcXeuc/itYedLZO6Anq9/XrrETmIY9LXnYnJR9Mmdiv4Ix2Kbi4aloZlzzfUZYiExccvQ5dWysqBtVydCBSEPsFCby/fijYug6ttUxSeJUmTVFQ54us5UBa55hl2W1WID5iKIyoQa7j+n6M7p/FNRbiYWC9WV6a/Nt7SloNRHRuok2iuUDn6C+EzQawfq/g/VDZsiVG7Txgq4f0I1au7lCm83O9lVm7PmX4c4+bTwuFtxhejmzkcqwaNjuDElFVRwfzEXmXHArwVdg7JpIwxXH1LE3KQf1RfBOsLRA9x6cHS/Rp9ekiQ8/GJ/47aXxifGLv7t08dJFWUIzxNEcyzUxAS7O1FQqrTRDiGOn4spOYuoSsSX4Ka5nWMibk1Xh3GJB7InOkjGmmzsUMVxZBcuGX3zXuX6n3bzVOb3d2VySPkE2w+2fsQcQH8dXMFP79lK7WZP+anxsSO3mYvjgukBaUL9Lj2ud07V289vu5nfdja/pwfP28QOBSdAH2ALMIstGukR/KYCQ6yaH4uMMfJBv6DjRG8aysAUbDfAWTCsMpqkBM6slD9mwUiz1xiuYTC36LhJ2Zh5VCHgSkMgms4BMPRLxNCB6FfCCUIu5AxIPARz7AAoW+JNyHHOt8GQPfO0ZSDFRiQVcbkV9+2BtoO/6TmnhbBTBGlc9WtSdVPF+yMJWloHygLXQFRPbZUiB8q8/SNQOr72hC0fBF2+Eq+nt5YxAC5lmzNDQuUA2db7e3DuQ+BzTHOgfH2sKFy6rDEP7G3nDZygNgi0JacSoRniwUVUB+bKkI4IUgrwyS/8oI6jHTOA3Wf1F7ODsCvc83dqmK/NnxzeDei1Yr7cPD8+O64OoS0gvRzrwIdei1/4Zeww9MefK4/HwVFgcoMb5ajZRXIw9SMIXOFIjNfJAtKBgpSCE7O1BKk+cSW++Du4dAMZuHCUY67cu280kKabBklrEmX+o73AIKDhZ3T3Hsd5Fd83DiGC+LdFflDFZPTteHKE/2/Yj9c8WyexBpm1n1n6HgxCnXDZxtC3xxPNVSJngiaXrI07C9w04Spwes6n9vIibcnhK6E0S4liObSvZlJGmQb7Eg0HYo93c7aOZdbxpgMvAZFks8NzNtSpayEiNBOM4d7Ncjb0k9BxXHpFnJQvbM/mEy2byebXd2g6+aoCNvzzIZ9S8dUBc4vjIy1D44qkhKYBViiT7cXp/psQLqSiSSWmBOgmOhqqYVMvuP0+ADKpld2EpTpjn1Za4wPtWeljDrkLySzAAcQGKdU4fQnT0HXU0NxOjasqsW6vRhcM+TqLxw14WXzz1+6zIxU5lH2ofDhmd7jlpfRcfsfYbLTARXX5JG9CA3enGva1UkETbm+PHcJxihfVLjo/lwY51TD+b+fOWYMsZi1qIZfAoPKGnDue3QTQ4Pnz4H8B90HwRPLoLvgc83XssnK8KmtSJecuPkDhlmDmB4tCM/VbEXsz8QPZVB64xaeZcqrdPGpDJ4PIAnVxkcm5skHi/HkkUt4tzJCYx7/F0mXo0+Y6c+vZ+QxLiIGNAhy5lReYLY5btjJvjGn8muW5AQR3QF7BGJ9euwzprchDUFC6GU8gSkAD5RE+z3mndpfNPxNULbHWZeOavPrIZ6AqS+I8Ml22ZfnPhwgWG/FjMUC/19uuZjpG1pbGBeoI4d1TRyIneTaCI8WCjGMZI07ALrQ//LPwSNJ0xwZAmzjTVo1ghe27IvmJBBKHI7yyRZ9r59xRFokcsf4C5RGKSFEUdy7Wujo4iqPJhVOUH3xcFhYX86aiv00yI+EyF6aMtOVcG3ArEmrgWRImedwliPkr3osPg+X1Yh5/R4e366qDqne9CWKfNwZhXhMMz05MntOdcI0E1aMDD7YMe6OVvy25ekLjhLba6tXrnKXsJgDoRbDxJ6hGkuHZzmd7eYde11895eXMHHcQ1tOnkEPyj79A5wVHH0Qf/nAlp417w6mZqxf8zWLhCDmgQbu7BnbrfC723TAbL7EVrNCbTG9xPiUs1q+SPxSFvhJKusQRXEvFiQteeiReQYoGTROSZNw1MRj1p9L1fDJUpTkQbj9tHW6yR4iqEO/vgAuJMY1sK7r+imzsceMPV4aSxPi5wh65T742P1bXwm8PO5rNw6zB4sQn9mpA6/G1loInYU1Fy3T1Pp1GX6J8jMpheLDDapxt090v65lV3YRkufT2vQkPj5LyIMKzyDw4G2Csqr1VWSgbwQSZ76+T9Xffr653tm/KANyHioMy9J/rKX3yK4g1V8j2NvxuN/513oGKWsRQPldC+8lfj/wFGfocR',
+    'style.css': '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',
+    'app.js': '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',
+}
+EMBED_CERT = '-----BEGIN CERTIFICATE-----\nMIIDjTCCAnWgAwIBAgIUHdOOX37lPTO0OwKwbAMleYYn+fAwDQYJKoZIhvcNAQEL\nBQAwOTELMAkGA1UEBhMCQ04xETAPBgNVBAoMCExBTiBDaGF0MRcwFQYDVQQDDA5M\nQU4gQ2hhdCBMb2NhbDAeFw0yNjEyMTIxNTIwMDZaFw0zNjEyMDkxNTIwMDZaMDkx\nCzAJBgNVBAYTAkNOMREwDwYDVQQKDAhMQU4gQ2hhdDEXMBUGA1UEAwwOTEFOIENo\nYXQgTG9jYWwwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCZIWDKgisG\nU7TRQ7weQLRQAumyGLBtLwKCJpdayiBnUnJNbLyai6+qqUCl79mMfgcGWOWo+3LF\n4lF40StW1dVlX98HYX3zRiR4xg+P7f/xZ6pKNsbsF7yBn0VcYy7EaAr8y3t73VZv\n+zzUBsygiQymkDPsVdHanbZnkfgDEWJMIWjdn8oefk2TPVecE6ibJjHxofTCQkap\ndt5C1TKFwPaOs62qIFBoNFzM5mZqwK7K7ZPeKxRVvWdBBRukyXfeqDl5qliDxvRj\n9u9iQwleek+6if8wg7ms178058uZgYF9k5RJpBCDNciyeRc3fvNX1hCncIscI0WP\nZVLqhnGaw7hHAgMBAAGjgYwwgYkwHQYDVR0OBBYEFEWGYMhDXav4jGLYAD584CPv\nsyFeMB8GA1UdIwQYMBaAFEWGYMhDXav4jGLYAD584CPvsyFeMBoGA1UdEQQTMBGC\nCWxvY2FsaG9zdIcEfwAAATAJBgNVHRMEAjAAMAsGA1UdDwQEAwIFoDATBgNVHSUE\nDDAKBggrBgEFBQcDATANBgkqhkiG9w0BAQsFAAOCAQEAUVH/0d/9twVuGnuyVEni\nChL3LnZGGMGy3jWVuahvpoB+kwczcksgqdwQnexJC1NiQmGpyjhE2FMBy1zmVTxr\nQoKb4ry9S+vHj5QmYwNZb10pzEIYqP4b1XVs3iRwoeAqAAj0KVQnY7XIA365MMKY\n+OxOUrjWMlt5HEDOnU9iFi8BH8LgBkSdaSKyWm/dHvF5AgJgmwP/n3i6+gQPE5UF\nsEqxue94Mkvki1malu2VykNFANWOb8+xoac+zbumFGceGLasveam/OJq4BKBDi1C\nFcOWgws2csBzDvoTdaYd0v3xm87cQtaftFFn7C/vOCz73odUwS6YHvw3XxmC7DYT\nVw==\n-----END CERTIFICATE-----\n'
+EMBED_KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCZIWDKgisGU7TR\nQ7weQLRQAumyGLBtLwKCJpdayiBnUnJNbLyai6+qqUCl79mMfgcGWOWo+3LF4lF4\n0StW1dVlX98HYX3zRiR4xg+P7f/xZ6pKNsbsF7yBn0VcYy7EaAr8y3t73VZv+zzU\nBsygiQymkDPsVdHanbZnkfgDEWJMIWjdn8oefk2TPVecE6ibJjHxofTCQkapdt5C\n1TKFwPaOs62qIFBoNFzM5mZqwK7K7ZPeKxRVvWdBBRukyXfeqDl5qliDxvRj9u9i\nQwleek+6if8wg7ms178058uZgYF9k5RJpBCDNciyeRc3fvNX1hCncIscI0WPZVLq\nhnGaw7hHAgMBAAECggEAPSNcd74c23vUN7DpjNKcq01ebOL6nb0lLT2nNHJ7GYWL\naWo+qx2WV3cX/qiSnUs8FsarexpZqrQ/fxNUUGkzuDPc4h+En/qjWS0KzZZil8mh\n7duM9HpNoxsqIEbhRz2bFW9QsBWhCziuAqFsVbQiPuZYNMXW8YgCabuX3/Gy413c\n06BXkZXi8arqKDJLepT01Pqs7DWghu6NrQ4uXD3rd4NVhrGVCvGbr+XGvoT0UkxI\nsmYoM1uTyn0m6qKWOZTsqaPKRvAy12H45POuBTRwNd3fn5qXE8f35NnwRu3PuEtF\nvR9fZD9UYD+0LFQ6FTibP3Zo3bLZ/hWq73K1KZZMgQKBgQC2X1ws7JHgPtlRSYXh\n3s8hQaR0UkqUqI/QKFIehGOahQ8syp8rNd6PioDsfe71aiqlNwLvyDcw2rXgEfxg\n4UgHu6PyyfKJoS1JYWFX271C5xUvBP69tMotwfG66xCz0Xw0t7PSYxiM3mHKRYif\nqqrCoKBl+z10Z1DaI1xawIaHIQKBgQDW88Y78iOkGmT3NKGA3yBrUv3G0AS4UX1x\nqoyD7TUhwILvaK42KAlOhrsdzIk4AXtiWSIhNih5OLpUrjNIJC+qMYveBN2xslzZ\n4xgt1Unr3x4dd1xMCPfzCwpddI85bcJuVu6TDTR+Q4vH8gRaRqsiRfXZILRuliZY\nrTO136oaZwKBgCwFKo+hbritEvGfCJTznhWN7a8yKdRmN4hsIx5AoHYsxfPu2Kqq\nbxVAvkvXPfW48aA9fhT4w/Gj6SCz1rJfzm4nabRx8HwuDmtW+RMm9DEQ7DkUQJTz\n7ZVL6hhPIxH0b8Gd0ebnioZ+KyaS0B6SKHOgJ/dVxIizY32z6VfyfsZhAoGBAJXi\n6LE2WHn+2bazYYbej9mmxkVTGmd4k3OmTFNWHf2KIwNUSF6FLnAubN4LmQePqPzc\nUHs+K5zT3MJdsm60pPQVloVbeUeGq05YF60mFGTAcVx0tcxjWJqGcVTXiWOvUKvm\nPHgX9imxahAjh7t3ma/NfvBH6OlQFC8zn2JMM24zAoGBAI0IZyq5BhFloHrvpP25\nCdRQkHuZb5xRmp5QJ0oF9u8CkejYohTvOvATZXq88GSMGQp9ADtauEVnHGUcz/lo\nhM1nDNizb/1inBjOcuThS1x3D76Q/XnKRvxM65qKjiA2Xk6aytCg0jDWi5CuCrLG\nXtBxzRtrofiflfGnb44hzdYD\n-----END PRIVATE KEY-----\n'
 IS_NT = os.name == 'nt'
 MAX_FRAME = 16 * 1024 * 1024       # 单帧上限 16MB（分片默认 48KB，留足余量）
 DISCOVER_PORT = 8788
@@ -52,6 +67,7 @@ IN_Q = None
 OUT_QS = {}
 STATE_PATH = ''
 SNAP = None                         # 跨进程共享状态快照（mp.Array('c')）
+TLS_ON = True                       # 单端口自动识别 TLS / 明文
 
 # Master 权威状态
 CONNS = {}        # cid -> {pid, device, name, ip, since, rx, tx}
@@ -103,6 +119,110 @@ def app_dir():
     if getattr(sys, 'frozen', False):
         return os.path.dirname(os.path.abspath(sys.executable))
     return os.path.dirname(os.path.abspath(__file__))
+
+
+PAGE_FILES = ('index.html', 'app.js', 'style.css')
+
+
+def has_pages(d):
+    return all(os.path.isfile(os.path.join(d, n)) for n in PAGE_FILES)
+
+
+def find_static(explicit=''):
+    """自动定位页面目录：显式参数 > 打包资源 > 运行目录 > 周边目录。
+
+    找不到就把内嵌资源释放到运行目录的 web/ 下，保证「只拷走一个 .py」也能用。
+    """
+    roots = []
+    if explicit: roots.append(explicit)
+    me = getattr(sys, '_MEIPASS', None) or app_dir()
+    roots.append(me)
+    roots.append(os.getcwd())
+    p = me
+    for _ in range(3):
+        p = os.path.dirname(p)
+        if p and p != os.path.dirname(p): roots.append(p)
+    seen, cands = set(), []
+    for r in roots:
+        r = os.path.abspath(r)
+        if r in seen: continue
+        seen.add(r)
+        cands.append(r)
+        for sub in ('lan-chat', 'web', 'static', 'www', 'dist', 'pages'):
+            cands.append(os.path.join(r, sub))
+    for d in cands:
+        if has_pages(d): return d
+    # 兜底：释放内嵌资源
+    out = os.path.join(app_dir(), 'web')
+    os.makedirs(out, exist_ok=True)
+    for n in PAGE_FILES:
+        with open(os.path.join(out, n), 'wb') as f:
+            f.write(zlib.decompress(base64.b64decode(EMBED_FILES[n])))
+    return out
+
+
+def ensure_cert(cert='', key=''):
+    """准备自签证书：优先现场用 openssl 生成（含本机局域网 IP 的 SAN），
+    否则释放内嵌证书。证书落在运行目录 certs/，重启复用，不每次换指纹。"""
+    if cert and key and os.path.isfile(cert) and os.path.isfile(key):
+        return cert, key
+    d = os.path.join(app_dir(), 'certs')
+    os.makedirs(d, exist_ok=True)
+    cp, kp = os.path.join(d, 'lan-chat.crt'), os.path.join(d, 'lan-chat.key')
+    if os.path.isfile(cp) and os.path.isfile(kp):
+        return cp, kp
+    ips = []
+    try:
+        for ip in lan_ips(): ips.append('IP:' + ip)
+    except Exception: pass
+    san = 'DNS:localhost,IP:127.0.0.1' + (',' + ','.join(ips) if ips else '')
+    try:
+        with open(os.devnull, 'wb') as dn:
+            rc = subprocess.call(
+                ['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                 '-keyout', kp, '-out', cp, '-days', '825',
+                 '-subj', '/C=CN/O=LAN Chat/CN=LAN Chat Local',
+                 '-addext', 'subjectAltName=' + san,
+                 '-addext', 'basicConstraints=CA:FALSE',
+                 '-addext', 'extendedKeyUsage=serverAuth'],
+                stdout=dn, stderr=dn, timeout=30)
+        if rc == 0 and os.path.isfile(cp) and os.path.isfile(kp):
+            return cp, kp
+    except (OSError, subprocess.SubprocessError):
+        pass
+    # 无 openssl：内嵌证书（SAN 仅 localhost / 127.0.0.1，局域网 IP 会告警但仍加密）
+    with open(cp, 'w', encoding='ascii') as f: f.write(EMBED_CERT)
+    with open(kp, 'w', encoding='ascii') as f: f.write(EMBED_KEY)
+    return cp, kp
+
+
+_TLS_CTX = None
+
+
+def tls_ctx(cert, key):
+    global _TLS_CTX
+    if _TLS_CTX is None:
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        c.minimum_version = ssl.TLSVersion.TLSv1_2
+        c.load_cert_chain(cert, key)
+        _TLS_CTX = c
+    return _TLS_CTX
+
+
+def maybe_tls(sock, cert, key, force=False):
+    """单端口自动识别：TLS ClientHello 首字节 0x16，HTTP 是 ASCII 大写字母。
+    MSG_PEEK 不消费数据，wrap_socket 完成后读到的是解密后的明文。"""
+    if not cert: return sock
+    try:
+        if not force:
+            b = sock.recv(1, socket.MSG_PEEK)
+            if not b or b[0] != 0x16: return sock
+        sock.settimeout(10)
+        return tls_ctx(cert, key).wrap_socket(sock, server_side=True)
+    except (OSError, ssl.SSLError):
+        try: sock.close()
+        except OSError: pass
+        return None
 
 
 # ═══════════════════════════════════════════════════════ WebSocket 基础
@@ -203,8 +323,8 @@ class Conn:
         except OSError: pass
 
 
-def worker_main(idx, out_q, in_q, listener, static_root, snap):
-    """数据面：持连接、解帧、上报事件、执行 master 指令。"""
+def worker_main(idx, out_q, in_q, listener, static_root, snap, tls=(None, None)):
+    """数据面：持连接、解帧、上报事件、执行 master 指令。tls=(cert,key) 时可接 HTTPS/WSS。"""
     global SNAP
     SNAP = snap
     conns = {}
@@ -270,6 +390,8 @@ def worker_main(idx, out_q, in_q, listener, static_root, snap):
             except OSError:
                 time.sleep(.02); continue
             try:
+                sock = maybe_tls(sock, *tls)
+                if sock is None: continue
                 sock.settimeout(5)
                 buf = b''
                 while b'\r\n\r\n' not in buf:
@@ -304,17 +426,43 @@ def worker_main(idx, out_q, in_q, listener, static_root, snap):
             if kind == 'deliver': deliver(cmd[1], cmd[2])
             elif kind == 'kick': kick(cmd[1], cmd[2])
             elif kind == 'conn':
-                # Windows：master 把共享 socket 还原成真连接
+                # Windows：master 把共享 socket 还原成真连接。
+                # TLS 握手必须在本进程做（SSL 状态无法跨进程 share），
+                # 因此 TLS 连接统一在这里读明文头后再按 WS / HTTP 分流。
                 try:
                     sock = socket.fromshare(cmd[1])
-                    sock.settimeout(0)
                     cid, ip = cmd[2], cmd[3]
+                    is_tls = len(cmd) > 4 and cmd[4]
+                    if is_tls:
+                        sock = maybe_tls(sock, *tls, force=True)
+                        if sock is None: continue
+                        sock.settimeout(5)
+                        buf = b''
+                        while b'\r\n\r\n' not in buf:
+                            c = sock.recv(4096)
+                            if not c: break
+                            buf += c
+                            if len(buf) > 65536: break
+                        if b'\r\n\r\n' not in buf:
+                            sock.close(); continue
+                        parts, hdr, rest = parse_head(buf)
+                        head_buf = buf[:len(buf) - len(rest)]
+                        sock.settimeout(None)
+                        if hdr.get('upgrade', '').lower() != 'websocket':
+                            threading.Thread(target=serve_http,
+                                             args=(sock, (ip, 0), static_root, head_buf),
+                                             daemon=True).start()
+                            continue
+                    else:
+                        head_buf = None
+                        sock.settimeout(0)
                     c = Conn(sock, cid, ip)
                     with lock: conns[cid] = c
                     put('new', cid, {'ip': ip, 'pid': pid})
-                    threading.Thread(target=handle, args=(c,), daemon=True).start()
+                    threading.Thread(target=handle, args=(c, head_buf), daemon=True).start()
                 except Exception:
-                    pass
+                    try: sock.close()
+                    except Exception: pass
             elif kind == 'stop':
                 alive['v'] = False
                 with lock:
@@ -691,6 +839,16 @@ def master_acceptor(listener, static_root, procs):
             time.sleep(.02); continue
         try:
             conn.settimeout(3)
+            # TLS 只 peek 首字节：握手必须留给 worker（SSL 状态不能跨进程 share）
+            if TLS_ON and conn.recv(1, socket.MSG_PEEK) == b'\x16':
+                pid, q = procs[rr % len(procs)]; rr += 1
+                cid = short(10)
+                try:
+                    q.put(('conn', conn.share(pid), cid, addr[0], 1))
+                except Exception:
+                    pass
+                conn.close()
+                continue
             buf = b''
             for _ in range(30):
                 buf = conn.recv(65536, socket.MSG_PEEK)
@@ -858,7 +1016,7 @@ def tui_loop(stop):
 
 # ═══════════════════════════════════════════════════════ 主入口
 def main():
-    global LISTENER, IN_Q, OUT_QS, CFG, STATE_PATH, SNAP
+    global LISTENER, IN_Q, OUT_QS, CFG, STATE_PATH, SNAP, TLS_ON
     mp.freeze_support()          # PyInstaller --onefile 必需
     ap = argparse.ArgumentParser(description='LAN Chat Server · 多进程 + 终端管理界面')
     ap.add_argument('--host', default='0.0.0.0')
@@ -867,7 +1025,10 @@ def main():
     ap.add_argument('--token', default='', help='可选连接口令')
     ap.add_argument('--name', default='', help='本机名称（发现包 / api/ping 里显示）')
     ap.add_argument('--state', default='', help='状态文件路径，默认 exe/脚本同目录 state.json')
-    ap.add_argument('--static', default='', help='页面目录，默认脚本同目录')
+    ap.add_argument('--static', default='', help='页面目录，默认自动搜索（含内嵌兜底）')
+    ap.add_argument('--no-https', action='store_true', help='关掉自签 HTTPS，只留 HTTP')
+    ap.add_argument('--cert', default='', help='自己的证书 PEM（自签或正式）')
+    ap.add_argument('--key', default='', help='自己的私钥 PEM')
     ap.add_argument('--no-tui', action='store_true', help='关闭终端界面，只打日志')
     a = ap.parse_args()
 
@@ -875,8 +1036,9 @@ def main():
            'workers': a.workers or min(8, max(2, os.cpu_count() or 2)), 'ansi': True}
     d = app_dir()                     # exe/脚本同目录：状态文件写这里
     STATE_PATH = a.state or os.path.join(d, 'state.json')
-    # PyInstaller --onefile 把页面解压到 _MEIPASS，状态仍落 exe 旁边
-    static_root = a.static or getattr(sys, '_MEIPASS', None) or d
+    static_root = find_static(a.static)
+    TLS_ON = not a.no_https
+    TLS = ensure_cert(a.cert, a.key) if TLS_ON else (None, None)
     STATS['start'] = now()
     load_state()
 
@@ -901,7 +1063,7 @@ def main():
     for i in range(CFG['workers']):
         q = ctx.Queue()
         p = ctx.Process(target=worker_main,
-                        args=(i, q, IN_Q, None if IS_NT else listener, static_root, SNAP),
+                        args=(i, q, IN_Q, None if IS_NT else listener, static_root, SNAP, TLS),
                         name='lanchat-worker-%d' % i, daemon=True)
         p.start(); OUT_QS[p.pid] = q; procs.append((p.pid, q))
         log('worker #%d 启动  pid=%s' % (i, p.pid))
@@ -914,9 +1076,14 @@ def main():
     threading.Thread(target=discovery_beacon, args=(stop,), daemon=True).start()
 
     print('\n  LAN Chat Server v%s  ·  %d 个 worker 进程' % (VERSION, CFG['workers']))
+    print('  页面目录 %s' % static_root)
     for ip in lan_ips(): print('     http://%s:%d/' % (ip, a.port))
+    if TLS_ON:
+        for ip in lan_ips(): print('     https://%s:%d/  (自签，首次访问点「高级 → 继续」)' % (ip, a.port))
+        print('  证书 %s' % TLS[0])
     if a.token: print('  口令已开启（页面「连接设置」填同一个）')
     print('  状态文件 %s\n' % STATE_PATH)
+    log('页面目录 %s · HTTPS %s' % (static_root, '开' if TLS_ON else '关'))
 
     if not a.no_tui:
         try: tui_loop(stop)

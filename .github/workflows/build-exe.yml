@@ -1,18 +1,8 @@
 name: Build LanChatServer.exe (Windows)
 
-# 只在服务端源码 / 页面 / 本文件变动时编译；也可在 Actions 页面手动 Run workflow。
-# 【防循环】CI 回写 dist/ 产物时用 paths-ignore 排除 + commit message 带 [skip ci]。
+# 已停用自动触发：本地 Python 直跑即可，编译产物由别的渠道交付。
+# 需要时可在 Actions 页面手动 Run workflow。
 on:
-  push:
-    # GitHub 不允许同一事件同时用 paths 与 paths-ignore，排除项用 ! 前缀写在 paths 里
-    paths:
-      - 'lan-chat/LanChatServer.py'
-      - 'lan-chat/index.html'
-      - 'lan-chat/style.css'
-      - 'lan-chat/app.js'
-      - 'lan-chat/ci_smoke.py'
-      - '.github/workflows/build-exe.yml'
-      - '!lan-chat/dist/**'
   workflow_dispatch:
 
 permissions:
