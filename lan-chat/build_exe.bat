@@ -38,7 +38,8 @@ echo   双击运行即可（会弹出终端管理界面，显示在线设备）
 echo   其他设备访问 https://本机IP:8787/ （自签证书，首次点「高级 - 继续」）
 echo   老设备仍可用 http://本机IP:8787/，同端口自动识别
 echo   常用参数： LanChatServer.exe --port 9000 --workers 4 --token abc
-echo   state.json 与 certs\ 会自动生成在 exe 同目录
+echo   state.json / chat.db / certs\ 会自动生成在 exe 同目录
+echo   聊天记录存 SQLite，重启不丢；大厅消息在私聊/群里也可见
 echo ============================================================
 echo.
 pause

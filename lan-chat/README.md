@@ -117,6 +117,9 @@ python3 LanChatServer.py --port 9000 --workers 4 --token abc --name 客厅主机
 | `--static` | 自动搜索 | 页面文件目录：代码目录 → cwd → 常见子目录 → 向上 3 层；都找不到就用内嵌资源 |
 | `--no-https` | 关 | 关掉自签 HTTPS，只留明文 HTTP |
 | `--cert` / `--key` | 空 | 换用自己的 PEM 证书/私钥（正式证书也行） |
+| `--db` | exe/脚本同目录 `chat.db` | 聊天记录 SQLite 路径 |
+| `--db-cap` | `64` | 聊天记录上限 MB，超出删最旧 |
+| `--no-db` | 关 | 关闭聊天记录持久化 |
 | `--no-tui` | 关 | 关闭终端界面，只打日志 |
 
 ## 自签 HTTPS（v1.1.0 新增）
@@ -134,6 +137,18 @@ python3 LanChatServer.py --port 9000 --workers 4 --token abc --name 客厅主机
 - 自签只提供**加密**（防局域网被动嗅探），不提供强身份校验；
   要防主动中间人请导入证书或用 `--cert`/`--key` 换正式证书。
 
+## 聊天记录（v1.2.0 新增，SQLite）
+
+- 服务端用**标准库 `sqlite3`**（零第三方依赖）把每条消息落盘到 `chat.db`，含文字、
+  图片/语音/文件的全部分片、发送者、目标、群、时间戳。重启服务、刷新页面、换标签页都不丢；
+  终端界面与 `/api/status` 会显示条数和占用。
+- 切到某个会话时页面自动发 `history` 事件拉最近 120 条，服务端**把分片重组好**再下发，
+  所以历史里的照片直接渲染、语音直接播、文件直接下载，不用等对方在线。
+- **大厅消息在所有会话里都看得见**：任何私聊/群的历史 = 大厅广播 ∪ 该会话专属消息，
+  按时间合并成一条时间线；实时新大厅消息也会出现在当前私聊/群视图里。
+  反过来不会串——别人的私聊、非成员的群不会出现，服务端按注册身份做范围校验。
+- 每条消息即时提交，进程被强杀也不丢最近几条。默认上限 64 MB，超出按时间删最旧。
+
 ## 接口（想接别的客户端也能用）
 
 - `GET /api/ping` → `{"ok":true,"service":"lan-chat","version":"1.0.0","workers":4,...}`
@@ -142,6 +157,8 @@ python3 LanChatServer.py --port 9000 --workers 4 --token abc --name 客厅主机
   后开始收发；消息统一 `{"type":"msg","kind":"text|image|voice|file","to":"设备ID"|"room":"群ID"|"all":true, ...}`
   二进制内容用 `fid / i / total / data(base64) / name / size / mime` 分片。
 - 群：`room-create` / `room-invite` / `room-leave` / `room-remove`；`rename`；`ping`。
+- 历史：`{"type":"history","to":"设备ID"|"room":"群ID"|"all":true,"limit":120}`
+  → `{"type":"history","scope":...,"items":[...]}`。越权查群回空 `items`。
 
 ## 已知边界（说清楚，免得踩坑）
 
@@ -150,8 +167,10 @@ python3 LanChatServer.py --port 9000 --workers 4 --token abc --name 客厅主机
   **选一个音频文件发送**，语音照样能传、照样 `<audio>` 播放。
 - **从 GitHub Pages 的 HTTPS 页面打开**：浏览器会拦掉对局域网 `http://` 的混合
   内容请求，自动寻找失败。请用服务端终端里显示的地址（推荐 `https://IP:8787/`）。
-- **无离线消息队列**：对方不在线时发的消息不会补投。连接记录会留着，
-  等它开页后直接点名字就能聊。
+- **消息不丢，但离线不实时补投**：不在线时不推，但消息已入库，对方开页切到该会话
+  就能从历史里看到；连接记录也留着，点名字直接聊。
+- **聊天记录有上限**：默认 64 MB，老记录会被滚动清掉；要长期留档请调大 `--db-cap`
+  或定期备份 `chat.db`。
 - **同网段**：需要同一局域网 / 路由器没开 AP 隔离；跨网段、公网、NAT 后不通。
 - **文件大小**：分片走 WebSocket JSON + base64（约 1.33× 膨胀），服务端单帧上限 16MB，
   每片 48KB；传几百 MB 的文件会吃内存，日常文档 / 照片 / 短语音没问题。
@@ -166,5 +185,6 @@ python3 LanChatServer.py --port 9000 --workers 4 --token abc --name 客厅主机
 | `build_exe.bat` | Windows 一键打包 `dist\LanChatServer.exe` |
 | `build_exe.sh` | Linux / macOS 打包单文件可执行程序 |
 | `state.json` | 运行后生成：群定义 + 设备连接记录 |
+| `chat.db` | 运行后生成：SQLite 聊天记录（含媒体分片，重启不丢） |
 | `certs/` | 运行后生成：自签证书 + 私钥（重启复用） |
 | `web/` | 只在找不到页面文件时生成：内嵌资源释放目录 |

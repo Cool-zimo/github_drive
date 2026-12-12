@@ -25,7 +25,7 @@ var S = {
   id: jget(LS.id, ''), name: jget(LS.name, ''), token: jget(LS.token, ''),
   host: '', ws: null, peers: [], known: {}, rooms: [],
   target: { type: 'all', id: null, name: '大厅（所有人）' },
-  incoming: {}, hist: jget(LS.hosts, []), histPeers: jget(LS.peers, {}),
+  incoming: {}, seen: {}, hist: jget(LS.hosts, []), histPeers: jget(LS.peers, {}),
   retry: 0, discovering: false, roomMode: 'create',
   recorder: null, recChunks: [], recStart: 0
 };
@@ -143,7 +143,18 @@ function dispatch(m) {
     mergeKnown(m.peers, m.known);
     sys('已连上 ' + S.host + '，本机是 ' + m.you.name);
     renderAll();
+    loadHistory();
     setInterval(function () { send({ type: 'ping' }); }, 25000);
+    return;
+  }
+  if (t === 'history') {
+    // 只认当前会话的响应，防止快速切换时旧结果盖回来
+    var t2 = S.target;
+    var sc = t2.type === 'room' ? 'room' : (t2.type === 'device' ? 'device' : 'all');
+    if (m.scope === sc && (m.target || '') === (t2.id || '')) {
+      (m.items || []).forEach(renderHist);
+      if (m.count) sys('已恢复 ' + m.count + ' 条聊天记录');
+    }
     return;
   }
   if (t === 'presence') {
@@ -154,10 +165,28 @@ function dispatch(m) {
   if (t === 'invite') { toast('你被拉进群「' + (m.room && m.room.name) + '」'); return; }
   if (t === 'error') { toast(m.message || '出错了'); return; }
   if (t === 'msg') {
-    if (m.kind === 'text') bubble(m, m.text);
+    if (m.id && S.seen[m.id]) return;      // 同设备多标签页不重复回显
+    if (m.id) S.seen[m.id] = 1;
+    if (m.kind === 'text') { if (isRelevant(m)) bubble(m, m.text); }
     else collect(m);
     return;
   }
+}
+
+/* 服务端已把分片重组好，历史媒体直接渲染，不依赖实时 collect() */
+function renderHist(m) {
+  if (m.id && S.seen[m.id]) return;
+  if (m.id) S.seen[m.id] = 1;
+  if (!isRelevant(m)) return;
+  if (m.kind === 'text') { bubble(m, m.text); return; }
+  var url = 'data:' + (m.mime || 'application/octet-stream') + ';base64,' + (m.data || '');
+  showMedia(m, url);
+}
+
+function loadHistory() {
+  var o = { type: 'history', limit: 120 }, r = route();
+  for (var k in r) o[k] = r[k];
+  send(o);
 }
 
 function mergeKnown(peers, known) {
@@ -255,7 +284,9 @@ function setTarget(type, id, name) {
   S.target = { type: type, id: id, name: name };
   refreshTitle(); renderPeers(); renderRooms();
   $('side').classList.remove('open');
-  $('msgs').scrollTop = $('msgs').scrollHeight;
+  // 会话视图互不串台：清空后按目标重新拉历史（大厅消息会并入，所以仍看得见）
+  $('msgs').innerHTML = ''; S.incoming = {}; S.seen = {};
+  loadHistory();
 }
 
 function route() {
@@ -286,9 +317,10 @@ function bubble(m, html, cls) {
 
 function isRelevant(m) {
   var t = S.target;
+  if (m.all) return true;            // 大厅消息在私聊 / 群里也看得见
   if (m.room) return t.type === 'room' && t.id === m.room;
-  if (m.to) return t.type === 'device' && t.id === m.from;
-  if (m.all) return t.type === 'all';
+  if (m.to && m.to !== S.id) return t.type === 'device' && t.id === m.to;   // 我发出的
+  if (m.to === S.id) return t.type === 'device' && t.id === m.from;         // 发给我的
   return false;
 }
 
@@ -359,17 +391,17 @@ function showMedia(m, url, el) {
       '<div class="sub">' + fmtSize(m.size || 0) + '</div></span>' +
       '<a href="' + url + '" download="' + esc(m.name || 'file') + '">下载</a></div>';
   }
+  var node = el;
   if (el) {
     el.className = el.className.replace('pending', '');
     el.querySelector('.bubble').innerHTML = html;
     scroll();
   } else {
-    bubble(m, html);
+    node = bubble(m, html);
   }
   if (kind === 'image' || /^image\//.test(mime)) {
-    var imgs = $('msgs').querySelectorAll('.bubble img');
-    var last = imgs[imgs.length - 1];
-    if (last) last.onclick = function () { $('img-big').src = url; $('modal-img').hidden = false; };
+    var img = node && node.querySelector('.bubble img');
+    if (img) img.onclick = function () { $('img-big').src = url; $('modal-img').hidden = false; };
   }
 }
 
